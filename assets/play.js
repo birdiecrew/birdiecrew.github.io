@@ -1,156 +1,417 @@
-/* In or Out: draws the cards and handles the swipe. Nothing leaves the phone; only the best score is remembered. */
+/* Goose Rally: a goose wants its feathers back. Every shot it sends over is a question; swipe to hit it back.
+   Nothing leaves the phone; only the best score and the sound switch are remembered. */
 (function () {
-  var P = window.PLAY, app = document.getElementById('app');
-  var S = null;                       /* the round being played */
-  var K = 50;                         /* drawing units per metre */
-  var seed = Number(new URLSearchParams(location.search).get('seed')) || 0;   /* ?seed=5 repeats a deck */
+  var P = window.PLAY, G = window.PLAY3D, app = document.getElementById('app'), canvas = document.getElementById('scene');
+  var params = new URLSearchParams(location.search);
+  var seed = Number(params.get('seed')) || 0;            /* ?seed=5 repeats a game */
+  var only = params.get('only');                          /* ?only=call|fact|fault|side plays one kind of card */
+  if (['call', 'fact', 'fault', 'side'].indexOf(only) < 0) only = null;
+  var calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var R = G && G.init(canvas), tex = R && G.scenery(R);
 
-  function best() { try { return Number(localStorage.getItem('bc_play_best')) || 0; } catch (e) { return 0; } }
-  function saveBest(n) { try { localStorage.setItem('bc_play_best', String(n)); } catch (e) { /* ignore */ } }
+  function read(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function write(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* ignore */ } }
+  function best() { return Number(read('bc_rally_best')) || 0; }
 
-  function rect(x, y, w, h, fill, extra) {
-    return '<rect x="' + x * K + '" y="' + y * K + '" width="' + w * K + '" height="' + h * K + '" fill="' + fill + '"' + (extra || '') + '/>';
+  /* ---- sounds, made on the spot ---- */
+  var muted = read('bc_play_mute') === '1', audio = null;
+  function wake() { if (!audio && !muted) { var A = window.AudioContext || window.webkitAudioContext; if (A) audio = new A(); } if (audio && audio.state === 'suspended') audio.resume(); }
+  function tone(type, from, to, len, at, vol) {
+    if (!audio || muted) return;
+    var t = audio.currentTime + (at || 0), o = audio.createOscillator(), g = audio.createGain();
+    o.type = type; o.frequency.setValueAtTime(from, t); o.frequency.exponentialRampToValueAtTime(to, t + len);
+    g.gain.setValueAtTime(vol || 0.12, t); g.gain.exponentialRampToValueAtTime(0.001, t + len);
+    o.connect(g); g.connect(audio.destination); o.start(t); o.stop(t + len + 0.02);
   }
-  function courtLines() {
-    var L = P.LINE, W = P.WIDTH, D = P.DEPTH, white = '#fff';
-    return [0, P.ALLEY, W - P.ALLEY - L, W - L].map(function (x) { return rect(x, 0, L, D, white); }).join('') +
-      [P.SHORT, P.DOUBLES_LONG - L, D - L].map(function (y) { return rect(0, y, W, L, white); }).join('') +
-      rect(W / 2 - L / 2, P.SHORT, L, D - P.SHORT, white);
-  }
-  function net() {
-    return rect(-0.3, -0.05, P.WIDTH + 0.6, 0.1, '#111') +
-      '<path d="M ' + -0.3 * K + ' 0 H ' + (P.WIDTH + 0.3) * K + '" stroke="#fff" stroke-width="3" stroke-dasharray="4 4"/>';
-  }
-  /* who hit it: on a serve they stand on their own side, diagonal to the target court */
-  function hitterAt(c) { return { x: c.serve ? (c.box === 'L' ? 4.55 : 1.55) : (c.x > P.WIDTH / 2 ? 2.2 : 3.9), y: -0.55 }; }
+  var sfx = {
+    hit: function () { tone('square', 900, 180, 0.07, 0, 0.14); tone('triangle', 2400, 600, 0.05); },
+    good: function () { tone('triangle', 660, 660, 0.09, 0.05); tone('triangle', 990, 990, 0.16, 0.13); },
+    honk: function () { tone('sawtooth', 370, 300, 0.17, 0, 0.11); tone('sawtooth', 340, 250, 0.3, 0.2, 0.13); },
+    land: function () { tone('sine', 190, 60, 0.12, 0, 0.2); },
+    up: function () { [523, 659, 784, 1047].forEach(function (f, i) { tone('triangle', f, f, 0.14, i * 0.09); }); }
+  };
 
-  /* the part where this shuttle would count, tinted once the answer is shown */
-  function inArea(c) {
-    var a = P.area(c);
-    return rect(a.x0, a.y0, a.x1 - a.x0, a.y1 - a.y0, '#ffe66d', ' opacity=".45"');
+  /* ---- the game ---- */
+  var S = { mode: 'intro' };
+  var clock = 0, cheer = 0, shake = 0, bits = [];
+  var goose = { x: 0, z: -1.6, tx: 0, tz: -1.6, hitAt: -9, fallAt: -9, winAt: -9 };
+  var me = { x: 0, z: 4.7, swingAt: -9 };
+  var cam = { p: [3.5, 2.6, 4.2], t: [0, 0.9, -1.4] }, lift = 0.1;
+
+  function lerp(a, b, k) { return a + (b - a) * k; }
+  function mix(a, b, k) { return [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)]; }
+  function ease(k) { k = Math.max(0, Math.min(1, k)); return k * k * (3 - 2 * k); }
+  function spotOf(c) { return [c.x - P.WIDTH / 2, 0.075, c.y]; }
+  /* a flight from a to b, k from 0 to 1, arcing `high` metres */
+  function flight(a, b, k, high) {
+    var u = 1 - Math.pow(1 - Math.max(0, Math.min(1, k)), 1.5), p = mix(a, b, u);
+    p[1] += 4 * high * u * (1 - u);
+    return p;
   }
-  function court(c, revealed) {
-    var h = hitterAt(c), sx = c.x * K, sy = c.y * K;
-    var svg = '<svg viewBox="' + [-0.7 * K, -1 * K, 7.5 * K, 8.45 * K].join(' ') + '" preserveAspectRatio="xMidYMid meet" role="img" aria-label="' +
-      (c.serve ? 'Serve' : 'Rally') + ', ' + (c.doubles ? 'doubles' : 'singles') + '">';
-    if (revealed) svg += inArea(c);
-    svg += courtLines() + net();
-    svg += '<path d="M ' + h.x * K + ' ' + h.y * K + ' L ' + sx + ' ' + sy + '" stroke="#fff" stroke-width="2.5" stroke-dasharray="2 9" stroke-linecap="round" fill="none" opacity=".8"/>';
-    svg += '<circle cx="' + h.x * K + '" cy="' + h.y * K + '" r="17" fill="#fff"/><text x="' + h.x * K + '" y="' + (h.y * K + 7) + '" text-anchor="middle" font-size="20">' + (c.serve ? '🏸' : '💥') + '</text>';
-    svg += '<circle cx="' + sx + '" cy="' + sy + '" r="13" fill="none" stroke="#ffb000" stroke-width="2" opacity=".75"/><circle cx="' + sx + '" cy="' + sy + '" r="5.5" fill="#ffb000" stroke="#3a2600" stroke-width="1.2"/>';
-    if (revealed && nearLine(c)) svg += zoom(c);
-    return svg + '</svg>';
+  function gooseRacket() { return [goose.x + 0.82, 1.35, goose.z + 0.35]; }
+  function myRacket() { return [me.x + 0.6, 1.5, me.z - 0.4]; }
+
+  /* ---- the umpire scenes: where the racket head (r), the hand (h) and the shuttle (s) are over time ---- */
+  function K(t, r, h, s, arc) { return { t: t, r: r, h: h, s: s, arc: arc || 0 }; }
+  var SCENES = {
+    netTouch: { x: 0, z: -0.8, view: [1.3, -0.2, 5.6], hits: [1.2], shakeFrom: 1.2, keys: [
+      K(0, [0.8, 2.2, -0.9], [0.6, 1.3, -0.7], [0.7, 2.1, -0.6]), K(0.5, [0.75, 2.0, -0.6], [0.6, 1.25, -0.6], [0.7, 1.95, -0.55]),
+      K(1.2, [0.72, 1.45, -0.02], [0.62, 1.1, -0.4], [0.4, 1.9, 1.2], 0.2), K(2.0, [0.72, 1.45, -0.02], [0.62, 1.1, -0.4], [0.4, 1.9, 1.2]),
+      K(3.0, [0.72, 1.15, 0.02], [0.62, 0.95, -0.4], [0.2, 0.08, 2.8])] },
+    followThrough: { x: 0, z: -0.85, view: [1.6, -0.2, 6], hits: [1.2], line: true, keys: [
+      K(0, [0.9, 1.9, -1.4], [0.6, 1.3, -1.0], [0.5, 2.7, 1.8]), K(1.2, [0.75, 2.2, -0.35], [0.6, 1.5, -0.6], [0.75, 2.2, -0.35], 0.3),
+      K(2.0, [0.75, 2.2, -0.35], [0.6, 1.5, -0.6], [0.75, 2.2, -0.35]), K(2.8, [0.72, 1.85, 0.5], [0.65, 1.5, -0.15], [0.3, 0.08, 2.8], 0.2)] },
+    reachOver: { x: 0, z: -0.6, view: [1.6, -0.1, 6], hits: [1.2], line: true, keys: [
+      K(0, [0.9, 2.0, -1.1], [0.6, 1.4, -0.7], [0.5, 2.7, 2.2]), K(1.2, [0.75, 2.05, 0.55], [0.7, 1.7, -0.05], [0.75, 2.05, 0.55], 0.3),
+      K(2.0, [0.75, 2.05, 0.55], [0.7, 1.7, -0.05], [0.75, 2.05, 0.55]), K(2.8, [0.75, 1.75, 0.5], [0.7, 1.5, -0.1], [0.5, 0.08, 2.4])] },
+    highServe: { x: -0.4, z: -2.5, view: [1.15, -1.9, 6.2], hits: [1.2], bar: true, keys: [
+      K(0, [0.3, 0.9, -2.8], [0.2, 0.9, -2.4], [0.15, 1.65, -1.95]), K(0.6, [0.5, 0.8, -2.9], [0.3, 1.0, -2.45], [0.15, 1.65, -1.95]),
+      K(1.2, [0.15, 1.65, -1.95], [0.2, 1.25, -2.3], [0.15, 1.65, -1.95]), K(2.0, [0.15, 1.65, -1.95], [0.2, 1.25, -2.3], [0.15, 1.65, -1.95]),
+      K(2.9, [0.0, 2.0, -1.8], [0.2, 1.4, -2.2], [0.9, 0.08, 2.5], 0.8)] },
+    lowServe: { x: -0.4, z: -2.5, view: [0.95, -1.9, 6.2], hits: [1.2], bar: true, keys: [
+      K(0, [0.3, 0.6, -2.7], [0.25, 0.9, -2.35], [0.15, 0.85, -1.95]), K(0.6, [0.5, 0.45, -2.85], [0.3, 0.85, -2.45], [0.15, 0.85, -1.95]),
+      K(1.2, [0.15, 0.85, -1.95], [0.25, 1.0, -2.3], [0.15, 0.85, -1.95]), K(2.0, [0.15, 0.85, -1.95], [0.25, 1.0, -2.3], [0.15, 0.85, -1.95]),
+      K(2.9, [0.0, 1.3, -1.8], [0.25, 1.1, -2.2], [0.9, 0.08, 2.5], 1.3)] },
+    netCord: { x: -1.2, z: -2.4, view: [1.2, -0.9, 7.8], hits: [1.2], shakeFrom: 1.2, keys: [
+      K(0, [-0.3, 0.7, -2.7], [-0.45, 0.9, -2.3], [-0.6, 0.9, -1.9]), K(0.5, [-0.6, 0.9, -1.95], [-0.5, 1.0, -2.2], [-0.6, 0.9, -1.95]),
+      K(1.2, [-0.6, 1.3, -1.8], [-0.5, 1.1, -2.15], [0.35, 1.58, -0.01], 0.45), K(2.0, [-0.6, 1.3, -1.8], [-0.5, 1.1, -2.15], [0.4, 1.62, 0.04]),
+      K(2.9, [-0.6, 1.2, -1.9], [-0.5, 1.0, -2.2], [1.0, 0.08, 2.3], 0.2)] },
+    bodyHit: { x: 0, z: -2.0, view: [1.05, -1.3, 6], hits: [1.2], keys: [
+      K(0, [0.9, 1.5, -1.9], [0.6, 1.0, -1.85], [0.6, 2.0, 2.4]), K(1.2, [1.0, 2.0, -1.9], [0.7, 1.3, -1.9], [0.52, 0.72, -1.75], 0.6),
+      K(2.0, [1.0, 2.0, -1.9], [0.7, 1.3, -1.9], [0.52, 0.72, -1.75]), K(2.7, [0.9, 1.6, -1.8], [0.65, 1.1, -1.85], [0.7, 0.08, -0.9], 0.15)] },
+    doubleHit: { x: 0, z: -1.7, view: [1.35, -1.2, 6], hits: [0.8, 1.8], keys: [
+      K(0, [0.9, 1.0, -1.9], [0.6, 1.0, -1.65], [0.5, 2.5, 1.5]), K(0.8, [0.8, 1.15, -1.2], [0.6, 1.0, -1.5], [0.8, 1.15, -1.2], 0.4),
+      K(1.3, [0.85, 1.0, -1.45], [0.6, 1.0, -1.55], [0.8, 2.35, -1.25]), K(1.8, [0.8, 1.7, -1.2], [0.6, 1.3, -1.5], [0.8, 1.7, -1.2]),
+      K(2.3, [0.8, 1.7, -1.2], [0.6, 1.3, -1.5], [0.8, 1.7, -1.2]), K(3.0, [0.8, 2.0, -0.9], [0.6, 1.4, -1.4], [0.2, 0.08, 2.2], 0.7)] },
+    clear: { x: 0, z: -2.6, view: [1.6, -1.9, 6.8], hits: [1.2], keys: [
+      K(0, [1.0, 1.6, -3.2], [0.6, 1.2, -2.7], [0.3, 3.0, 1.0]), K(1.2, [0.7, 2.35, -2.35], [0.6, 1.5, -2.45], [0.7, 2.35, -2.35], 0.9),
+      K(2.0, [0.7, 2.35, -2.35], [0.6, 1.5, -2.45], [0.7, 2.35, -2.35]), K(3.0, [0.8, 1.4, -1.9], [0.6, 1.1, -2.3], [-0.3, 0.08, 3.0], 1.5)] }
+  };
+  var LOOP = 3.7;
+  function sceneAt(sc, t) {
+    var k = sc.keys, i = 0;
+    while (i < k.length - 2 && t > k[i + 1].t) i++;
+    var a = k[i], b = k[i + 1], u = Math.max(0, Math.min(1, (t - a.t) / (b.t - a.t)));
+    var s = mix(a.s, b.s, u); s[1] += 4 * b.arc * u * (1 - u);
+    return { r: mix(a.r, b.r, ease(u)), h: mix(a.h, b.h, ease(u)), s: s };
   }
-  function nearLine(c) {
-    var a = P.area(c);
-    return Math.min(Math.abs(c.x - a.x0), Math.abs(c.x - a.x1), Math.abs(c.y - a.y1), c.serve ? Math.abs(c.y - a.y0) : 9) <= 0.5;
+
+  /* ---- the screen on top of the 3d court ---- */
+  app.innerHTML = '<div class="g-top" id="top" hidden></div><div class="g-toast" id="toast" aria-live="polite"></div><div class="g-tag" id="tag" hidden>1,15 m</div>' +
+    '<div class="g-name me" id="nameMe" hidden>BẠN</div><div class="g-name" id="nameGoose" hidden>NGỖNG</div>' +
+    '<div class="g-card" id="card"></div><button class="g-mute" id="mute" type="button" aria-label="Âm thanh · Sound"></button>';
+  var $ = function (id) { return document.getElementById(id); };
+  var card = $('card'), top_ = $('top'), toast = $('toast'), tag = $('tag'), mute = $('mute'), nameMe = $('nameMe'), nameGoose = $('nameGoose');
+  /* who is who: a name floating over a character, or nothing */
+  function name(el, at) {
+    el.hidden = !at;
+    if (!at) return;
+    var p = R.project(at);
+    el.style.left = p[0] + 'px'; el.style.top = p[1] + 'px';
   }
-  /* a magnified circle over the landing spot, in the half of the court the shuttle is not in */
-  function zoom(c) {
-    var R = 62, z = 2.3, cx = (c.x < P.WIDTH / 2 ? 4.55 : 1.55) * K, cy = (c.y < 3.4 ? 5.0 : 3.0) * K;
-    var id = 'zc';
-    return '<defs><clipPath id="' + id + '"><circle cx="' + cx + '" cy="' + cy + '" r="' + R + '"/></clipPath></defs>' +
-      '<g clip-path="url(#' + id + ')"><circle cx="' + cx + '" cy="' + cy + '" r="' + R + '" fill="#27684c"/>' +
-      '<g transform="translate(' + cx + ' ' + cy + ') scale(' + z + ') translate(' + -c.x * K + ' ' + -c.y * K + ')">' + inArea(c) + courtLines() + net() +
-      '<circle cx="' + c.x * K + '" cy="' + c.y * K + '" r="5.5" fill="#ffb000" stroke="#3a2600" stroke-width=".6"/></g></g>' +
-      '<circle cx="' + cx + '" cy="' + cy + '" r="' + R + '" fill="none" stroke="#fff" stroke-width="4"/>';
-  }
+  function muteIcon() { mute.textContent = muted ? '🔇' : '🔊'; }
+  muteIcon();
+  function say(text, kind) { toast.textContent = text; toast.className = 'g-toast'; void toast.offsetWidth; toast.className = 'g-toast show ' + (kind || ''); }
 
   function hud() {
-    var dots = S.deck.map(function (c, i) {
-      return '<i class="' + (i < S.results.length ? (S.results[i] ? 'ok' : 'no') : i === S.i ? 'now' : '') + '"></i>';
-    }).join('');
-    return '<div class="hud"><div class="dots" aria-hidden="true">' + dots + '</div><div>' + (S.streak > 1 ? '🔥' + S.streak + ' · ' : '') + S.score + '</div></div>';
+    var lives = '';
+    for (var i = 0; i < 3; i++) lives += '<span class="' + (i < S.lives ? '' : 'gone') + '">🏸</span>';
+    top_.innerHTML = '<div class="g-lives" aria-label="' + S.lives + ' / 3">' + lives + '</div><div class="g-score">' + S.score +
+      (S.streak >= 4 ? '<small>x' + P.multiplier(S.streak) + ' 🔥' + S.streak + '</small>' : S.streak > 1 ? '<small>🔥' + S.streak + '</small>' : '') + '</div>';
   }
-  function cardHtml(c, revealed) {
-    var v = '';
-    if (revealed) {
-      var why = P.why(c), ok = S.results[S.i];
-      v = '<div class="verdict ' + (ok ? 'ok' : 'no') + '" role="status"><div class="big">' + (c.in ? 'IN' : 'OUT') + '</div><div class="pl-why">' + why[0] + '<small>' + why[1] + '</small></div></div>';
+
+  /* the same two answers on every card: red SAI to the left, green ĐÚNG to the right */
+  var NO = { vi: 'SAI', en: 'false' }, YES = { vi: 'ĐÚNG', en: 'true' };
+  function chip(vi, en) { return '<span class="g-chip">' + vi + '<small>' + en + '</small></span>'; }
+  function sentence(vi, en) { return '<div class="g-q">' + vi + '<small>' + en + '</small></div>'; }
+  function question(q) {
+    if (q.type === 'call') {
+      var c = q.court;
+      return '<div class="g-chips">' + (c.serve ? chip('🏸 Cú giao cầu', 'A serve') : chip('⚡ Đánh qua lại', 'A rally')) + (c.doubles ? chip('👥 Đánh đôi', 'Doubles') : chip('👤 Đánh đơn', 'Singles')) +
+        (c.serve ? chip(c.box === 'L' ? '🎯 Vào ô trái' : '🎯 Vào ô phải', c.box === 'L' ? 'To the left box' : 'To the right box') : '') + '</div>' +
+        sentence('Cầu này TRONG sân', 'This shuttle is in');
     }
-    return '<div class="qcard" id="card">' +
-      '<div class="pl-tags"><div class="pl-tag">' + (c.serve ? '🏸 Giao cầu<small>Serve</small>' : '⚡ Đang đánh<small>Rally</small>') + '</div>' +
-      '<div class="pl-tag">' + (c.doubles ? '👥 Đôi<small>Doubles</small>' : '👤 Đơn<small>Singles</small>') + '</div></div>' +
-      '<div class="court">' + court(c, revealed) + '</div>' +
-      '<div class="stamp in" id="sIn">IN</div><div class="stamp out" id="sOut">OUT</div>' + v + '</div>';
+    if (q.type === 'fact') return '<div class="g-pic" aria-hidden="true">' + q.pic + '</div><div class="g-q">' + q.q[0] + '<small>' + q.q[1] + '</small></div>';
+    if (q.type === 'side') return '<div class="g-board"><span>ĐIỂM CỦA BẠN<small>your score</small></span><b>' + q.score + '</b></div>' +
+      sentence('Bạn giao cầu từ bên ' + (q.askRight ? 'PHẢI' : 'TRÁI'), 'You serve from the ' + (q.askRight ? 'right' : 'left'));
+    return q.serve ? sentence('Ngỗng giao cầu đúng luật', 'The goose served by the rules') : sentence('Ngỗng chơi đúng luật', 'The goose played by the rules');
+  }
+  function showCard() {
+    var q = S.q;
+    card.className = 'g-card';
+    card.style.transform = '';
+    card.innerHTML = '<div class="g-time"><i id="bar"></i></div>' + question(q) +
+      '<div class="g-choices"><button type="button" class="g-btn no" data-act="no">⬅ ' + NO.vi + '<small>' + NO.en + '</small></button>' +
+      '<button type="button" class="g-btn yes" data-act="yes">' + YES.vi + ' ➡<small>' + YES.en + '</small></button></div>' +
+      '<div class="g-stamp yes" id="sYes">' + YES.vi + '</div><div class="g-stamp no" id="sNo">' + NO.vi + '</div>';
+  }
+  function showVerdict(ok, timedOut) {
+    var q = S.q, right = (q.yes ? YES : NO).vi;
+    card.className = 'g-card ' + (ok ? 'ok' : 'miss');
+    card.style.transform = '';
+    card.innerHTML = '<div class="g-verdict" role="status"><div><em>' + (ok ? 'Chuẩn!' : timedOut ? '⏱ Hết giờ!' : 'Trật rồi!') + ' Câu đó ' + right + '.</em>' +
+      '<b>' + q.why[0] + '</b><small>' + q.why[1] + '</small></div></div>' +
+      (ok ? '' : '<div class="g-choices"><button type="button" class="g-btn go" data-act="next">Tiếp ➜<small>Next</small></button></div>');
   }
 
-  function show() {
-    var c = S.deck[S.i];
-    app.innerHTML = hud() + '<div class="stage">' + cardHtml(c, S.answered) + '</div><div class="choices">' +
-      (S.answered ? '<button class="btn2 go" data-act="next">Tiếp ➜<small>Next</small></button>'
-        : '<button class="btn2 out" data-act="out">⬅ OUT<small>ngoài</small></button><button class="btn2 in" data-act="in">IN ➡<small>trong</small></button>') + '</div>';
-    if (!S.answered) { drag(document.getElementById('card')); S.shown = Date.now(); }
-  }
-
-  function answer(saidIn) {
-    if (!S || S.answered) return;
-    var c = S.deck[S.i], ok = saidIn === c.in;
-    S.answered = true; S.results.push(ok);
-    if (ok) { S.streak++; S.score += 100 + Math.max(0, Math.round(50 * (1 - (Date.now() - S.shown) / 5000))); } else S.streak = 0;
-    if (navigator.vibrate) navigator.vibrate(ok ? 20 : [40, 60, 40]);
-    show();
-    if (ok) { var round = S, i = S.i; setTimeout(function () { if (S === round && S.i === i) next(); }, 1200); }
-  }
-  function next() {
-    if (!S || !S.answered) return;
-    S.i++; S.answered = false;
-    if (S.i < S.deck.length) show(); else finish();
-  }
-  function finish() {
-    var right = S.results.filter(Boolean).length, was = best(), score = S.score;
-    if (score > was) saveBest(score);
-    var title = right === 10 ? ['🦅', 'Mắt Hawk-Eye', 'Hawk-Eye'] : right >= 8 ? ['🧑‍⚖️', 'Trọng tài xịn', 'Fine umpire'] :
-      right >= 5 ? ['🙂', 'Cũng được đó', 'Not bad'] : ['🤓', 'Đeo kính vào nha', 'Get your glasses'];
-    app.innerHTML = '<div class="screen"><div class="huge">' + title[0] + '</div><h1>' + title[1] + '</h1><div class="muted">' + title[2] + '</div>' +
-      '<div class="score">' + score + '</div><div class="squares" aria-label="' + right + '/10">' + S.results.map(function (r) { return r ? '🟩' : '🟥'; }).join('') + '</div>' +
-      '<div class="muted">' + right + '/10' + (score > was ? ' · 🎉 Kỷ lục mới' : ' · Kỷ lục ' + was) + '</div></div>' +
-      '<div class="choices"><button class="btn2 go" data-act="start">Chơi lại ↻<small>Play again</small></button></div>';
-    S = null;
+  function intro() {
+    S = { mode: 'intro' };
+    top_.hidden = true;
+    card.className = 'g-card intro';
+    card.innerHTML = '<h1>Ngỗng Đòi Lông</h1><p class="g-sub">The goose wants its feathers back</p>' +
+      '<p>Mỗi thẻ là một câu: đúng hay sai?<small>Each card says something: true or false?</small></p>' +
+      '<p class="g-how"><span class="no">⬅ vuốt: SAI</span><span class="yes">vuốt: ĐÚNG ➡</span></p>' +
+      (best() ? '<p class="g-best">🏆 ' + best() + '</p>' : '') +
+      '<div class="g-choices"><button type="button" class="g-btn go" data-act="start">Chơi<small>Play</small></button></div>';
   }
   function start() {
     var rnd = P.random(seed || (Date.now() % 2147483647));
-    S = { deck: P.deck(rnd, 10), i: 0, score: 0, streak: 0, results: [], answered: false, shown: 0 };
-    show();
+    S = { mode: 'ask', rnd: rnd, game: P.game(rnd), lives: 3, score: 0, streak: 0, hits: 0, turn: 0 };
+    top_.hidden = false;
+    nextCard();
   }
-  function intro() {
-    app.innerHTML = '<div class="screen"><div class="huge">🏸</div><h1>IN hay OUT?</h1><p>Vuốt phải: <b>IN</b> · Vuốt trái: <b>OUT</b><br><span class="muted small">Swipe right for in, left for out</span></p>' +
-      (best() ? '<div class="muted">Kỷ lục ' + best() + '</div>' : '') + '</div>' +
-      '<div class="choices"><button class="btn2 go" data-act="start">Chơi<small>Play</small></button></div>';
-  }
-
-  /* the swipe: the card follows the finger; let go past a quarter of its width to answer */
-  function drag(el) {
-    var x0 = 0, dx = 0, on = false;
-    var sIn = el.querySelector('#sIn'), sOut = el.querySelector('#sOut');
-    function paint() {
-      el.style.transform = 'translateX(' + dx + 'px) rotate(' + dx / 24 + 'deg)';
-      sIn.style.opacity = Math.max(0, Math.min(1, dx / 70));
-      sOut.style.opacity = Math.max(0, Math.min(1, -dx / 70));
-    }
-    el.addEventListener('pointerdown', function (e) { on = true; x0 = e.clientX; dx = 0; el.classList.remove('back'); try { el.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ } });
-    el.addEventListener('pointermove', function (e) { if (on) { dx = e.clientX - x0; paint(); } });
-    function up(cancelled) {
-      if (!on) return;
-      on = false;
-      if (!cancelled && Math.abs(dx) > el.offsetWidth * 0.25) return answer(dx > 0);
-      el.classList.add('back'); dx = 0; paint();
-    }
-    el.addEventListener('pointerup', function () { up(false); });
-    el.addEventListener('pointercancel', function () { up(true); });
+  function nextCard() {
+    var q = S.q = S.game.next(only);
+    S.t0 = clock; S.answered = null; S.beeped = false;
+    S.total = P.seconds(q.type, S.turn++);
+    S.wait = q.type === 'call' ? 1.15 : 0;        /* a line call can be answered once the shuttle is down */
+    S.mode = 'ask';
+    hud();
+    goose.fallAt = goose.winAt = -9;
+    if (q.type === 'call') {
+      var c = q.court;
+      goose.tx = c.serve ? (c.box === 'L' ? 1.5 : -1.5) : (c.x > P.WIDTH / 2 ? -1.2 : 1.2); goose.tz = c.serve ? -2.8 : -3.2;
+    } else if (q.type !== 'fault') { goose.tx = (S.rnd() - 0.5) * 2.4; goose.tz = -3.2; }
+    if (q.type === 'fault') { var sc = SCENES[q.scene]; goose.x = goose.tx = sc.x; goose.z = goose.tz = sc.z; }
+    else { goose.x = goose.tx; goose.z = goose.tz; goose.hitAt = clock; S.from = gooseRacket(); sfx.hit(); }
+    /* on a serve-side card you stand in the box the sentence names */
+    me.x = q.type === 'side' ? (q.askRight ? 1.3 : -1.3) : 0;
+    showCard();
+    if (S.wait) card.classList.add('waiting');
   }
 
+  function answer(yes, timedOut) {
+    if (S.mode !== 'ask' || (!timedOut && clock - S.t0 < S.wait)) return;
+    var q = S.q, ok = !timedOut && yes === q.yes, left = 1 - (clock - S.t0 - S.wait) / S.total;
+    S.mode = 'reveal'; S.at = clock; S.answered = ok; S.pos = S.shuttle ? S.shuttle.slice() : myRacket();
+    if (ok) {
+      S.streak++; S.hits++; S.score += P.points(S.streak, left);
+      cheer = 1.6; me.swingAt = clock; goose.fallAt = clock + 0.45; shake = calm ? 0 : 0.5;
+      sfx.hit(); sfx.good();
+      if (S.hits % 5 === 0) { sfx.up(); say('Ngỗng nổi giận! 😤', 'mad'); confetti(); }
+      else say(S.streak > 2 ? 'COMBO x' + S.streak + '!' : ['SMASH!', 'BỐP!', 'HAY!'][S.hits % 3], 'good');
+      if (navigator.vibrate) navigator.vibrate(20);
+    } else {
+      S.streak = 0; S.lives--; goose.winAt = clock; sfx.land(); sfx.honk();
+      say('HONK!', 'bad');
+      if (navigator.vibrate) navigator.vibrate([40, 60, 40]);
+    }
+    hud();
+    showVerdict(ok, timedOut);
+    if (ok) { var round = S, turn = S.turn; setTimeout(function () { if (S === round && S.turn === turn && S.mode === 'reveal') next(); }, q.type === 'call' ? 1900 : 1500); }
+  }
+  function next() {
+    if (S.mode !== 'reveal') return;
+    if (S.lives > 0) nextCard(); else finish();
+  }
+  function finish() {
+    var was = best(), score = S.score, hits = S.hits;
+    if (score > was) write('bc_rally_best', String(score));
+    var title = hits >= 25 ? ['👑', 'Khắc tinh của Ngỗng', 'Goose nemesis'] : hits >= 15 ? ['🦅', 'Tay vợt xịn', 'Sharp player'] :
+      hits >= 7 ? ['🙂', 'Cũng được đó', 'Not bad'] : ['🤣', 'Ngỗng cười bạn', 'The goose is laughing'];
+    S = { mode: 'over' };
+    top_.hidden = true;
+    goose.tx = 0; goose.tz = -1.6; goose.winAt = clock;
+    card.className = 'g-card intro';
+    card.innerHTML = '<div class="g-pic">' + title[0] + '</div><h1>' + title[1] + '</h1><p class="g-sub">' + title[2] + '</p><div class="g-final">' + score + '</div>' +
+      '<p>' + hits + ' quả đánh trả · returns<br>' + (score > was ? '<b>🎉 Kỷ lục mới · New best</b>' : '🏆 ' + was) + '</p>' +
+      '<div class="g-choices"><button type="button" class="g-btn go" data-act="start">Phục thù ↻<small>Rematch</small></button></div>';
+    if (score > was) confetti();
+  }
+
+  function confetti() {
+    if (calm) return;
+    for (var i = 0; i < 90; i++) bits.push({ p: [(Math.random() - 0.5) * 2, 2.6, (Math.random() - 0.5) * 2 + 0.5], v: [(Math.random() - 0.5) * 4, Math.random() * 4, (Math.random() - 0.5) * 4],
+      c: G.hex(['#ffd23f', '#ff5d8f', '#4cc9f0', '#7ae582', '#ffffff'][i % 5]), r: Math.random() * 6, life: 1.6 + Math.random() });
+  }
+
+  /* ---- one frame ---- */
+  function frame(dt) {
+    var q = S.q, mode = S.mode, want, i;
+    var g = { x: goose.x, z: goose.z, hop: 0, lean: 0, flap: 0 }, showMe = false, netShake = 0, fault = mode !== 'intro' && mode !== 'over' && q && q.type === 'fault';
+    var call = q && q.type === 'call' && (mode === 'ask' || mode === 'reveal');
+    cheer = Math.max(0, cheer - dt); shake = Math.max(0, shake - dt);
+    goose.x = lerp(goose.x, goose.tx, 1 - Math.exp(-dt * 6)); goose.z = lerp(goose.z, goose.tz, 1 - Math.exp(-dt * 6));
+    tag.hidden = true;
+
+    if (mode === 'intro' || mode === 'over') {
+      var a = calm ? 0.6 : 0.6 + Math.sin(clock * 0.35) * 0.55;
+      want = { p: [Math.sin(a) * 6.2 + goose.x, 2.7, goose.z + Math.cos(a) * 6.2], t: [goose.x, 0.9, goose.z] };
+      g.hop = Math.abs(Math.sin(clock * (mode === 'over' ? 8 : 3))) * (mode === 'over' ? 0.35 : 0.12);
+      g.flap = Math.max(0, Math.sin(clock * (mode === 'over' ? 16 : 6)));
+      g.honk = (clock % 3) < 0.25; g.mad = mode !== 'over';
+    } else if (fault) {
+      var sc = SCENES[q.scene], t = (clock - S.t0) % LOOP, now = sceneAt(sc, t), then = sceneAt(sc, t + 0.03);
+      var v = sc.view;                                       /* from the side, so the net and the heights can be judged */
+      want = { p: [sc.x + v[2], v[0] + 0.8, v[1] + v[2] * 0.08], t: [sc.x + 0.3, v[0], v[1]] };
+      g = { x: goose.x = sc.x, z: goose.z = sc.z, hand: now.h, head: now.r, hop: 0, flap: 0 };
+      var dir = [then.s[0] - now.s[0], then.s[1] - now.s[1], then.s[2] - now.s[2]];
+      if (Math.hypot(dir[0], dir[1], dir[2]) < 0.005) dir = [0, -0.4, 1];
+      G.shuttle(R, now.s, dir, 1.15); G.shadow(R, now.s[0], now.s[2], 0.14, 0.35);
+      for (i = 0; i < sc.hits.length; i++) burst(sc.hits[i] === 1.2 || sc.hits.length > 1 ? sceneAt(sc, sc.hits[i]).s : now.s, t - sc.hits[i], q.scene === 'netTouch' ? [0.72, 1.48, 0] : null);
+      if (sc.shakeFrom && t > sc.shakeFrom && t < sc.shakeFrom + 0.6) netShake = 1 - (t - sc.shakeFrom) / 0.6;
+      if (sc.line) R.draw('box', G.M(sc.x + 0.74, 2.15, 0, 0.015, 1.15, 0.015), [1, 1, 1], { flat: 1, alpha: 0.7 });     /* the net, carried up */
+      if (sc.bar) {
+        R.draw('box', G.M(sc.x + 0.55, 1.15, sc.z + 0.55, 1.5, 0.02, 0.02), G.colors.yellow, { flat: 1 });
+        R.draw('box', G.M(sc.x + 1.3, 1.15, sc.z, 0.02, 0.02, 1.1), G.colors.yellow, { flat: 1 });
+        R.draw('tube', G.M(sc.x + 1.3, 0.575, sc.z + 0.55, 0.015, 1.15, 0.015), G.colors.yellow, { flat: 1 });
+        var at = R.project([sc.x + 1.3, 1.15, sc.z + 0.55]);
+        tag.hidden = false; tag.style.left = at[0] + 'px'; tag.style.top = at[1] + 'px';
+      }
+    } else if (call) {
+      var c = q.court, spot = spotOf(c), down = clock - S.t0 >= S.wait;
+      var p = flight(S.from, spot, (clock - S.t0) / S.wait, c.serve ? 2.1 : 1.3), ahead = flight(S.from, spot, (clock - S.t0 + 0.03) / S.wait, c.serve ? 2.1 : 1.3);
+      if (!down) {
+        want = { p: [spot[0] * 0.4, 6.2, 11.2], t: [spot[0] * 0.3, 0.3, 0.6] };
+        G.shuttle(R, p, [ahead[0] - p[0], ahead[1] - p[1], ahead[2] - p[2]], 1.3);
+      } else {
+        if (!S.beeped) { S.beeped = true; sfx.land(); card.classList.remove('waiting'); }
+        var near = mode === 'reveal';
+        want = near ? { p: [spot[0], 3.1, spot[2] + 1.7], t: [spot[0], 0, spot[2]] } : { p: [spot[0] * 0.65, 5.4, spot[2] + 3.4], t: [spot[0] * 0.65, 0, spot[2] - 0.2] };
+        /* the exact spot, then the shuttle lying beside it so it never hides the line */
+        R.draw('disc', G.M(spot[0], 0.011, spot[2], 0.068, 1, 0.068), G.colors.dorange, { flat: 1 });
+        var pulse = 0.17 + (calm ? 0 : Math.sin(clock * 6) * 0.025);
+        R.draw('ring', G.M(spot[0], 0.012, spot[2], pulse, pulse, 0.02, 0, Math.PI / 2), G.colors.yellow, { flat: 1 });
+        G.shuttle(R, [spot[0] + (spot[0] > 0 ? -0.28 : 0.28), 0.085, spot[2] + 0.1], [spot[0] > 0 ? 1 : -1, -0.1, -0.35], near ? 0.8 : 1);
+        if (near) {
+          var area = P.area(c);
+          R.draw('plane', G.M((area.x0 + area.x1) / 2 - P.WIDTH / 2, 0.007, (area.y0 + area.y1) / 2, area.x1 - area.x0, 1, area.y1 - area.y0), G.colors.yellow, { flat: 1, alpha: 0.42 });
+        }
+      }
+      S.shuttle = null;
+    } else {
+      /* a rally: the question rides on the shuttle, and its flight is the time you have */
+      showMe = true;
+      want = { p: [me.x * 0.3, 4.6, 10.8], t: [0, 1.0, 0] };
+      if (mode === 'ask') {
+        var k = (clock - S.t0) / S.total;
+        S.shuttle = flight(S.from, myRacket(), k, 2.7);
+        var nx = flight(S.from, myRacket(), k + 0.01, 2.7);
+        var fx = nx[0] - S.shuttle[0], fy = nx[1] - S.shuttle[1], fz = nx[2] - S.shuttle[2], len = Math.hypot(fx, fy, fz) || 1;
+        G.shuttle(R, S.shuttle, [fx / len + 0.9, fy / len, fz / len * 0.5], 1.7);    /* turned a little, so the feathers show */
+        G.shadow(R, S.shuttle[0], S.shuttle[2], 0.22, 0.3);
+      }
+      if (q.type === 'side') R.draw('plane', G.M((q.askRight ? 1 : -1) * 1.3, 0.007, 4.34, 2.55, 1, 4.68), G.colors.yellow, { flat: 1, alpha: 0.4 });
+    }
+
+    if (mode === 'reveal' && !fault && !call) {
+      var since = clock - S.at, end = S.answered ? [goose.x + 1.4, 0.08, goose.z + 0.4] : [me.x - 0.6, 0.08, me.z - 0.3];
+      var from = S.answered ? myRacket() : S.pos, sp = since < 0.5 ? mix(from, end, ease(since / 0.5)) : end;
+      G.shuttle(R, sp, [end[0] - from[0], end[1] - from[1], end[2] - from[2]], 1.5);
+      if (S.answered) burst(myRacket(), since);
+    }
+
+    /* the goose reacts */
+    if (!fault && mode !== 'intro' && mode !== 'over') {
+      var hit = clock - goose.hitAt;
+      if (hit < 0.35) { g.head = [goose.x + 0.55, 1.9 - hit * 1.6, goose.z + 0.2 + hit * 2]; g.hand = [goose.x + 0.55, 1.15, goose.z + 0.2 + hit]; }
+      g.x = goose.x; g.z = goose.z; g.hop = Math.abs(Math.sin(clock * 5)) * 0.05; g.flap = Math.max(0, Math.sin(clock * 5)) * 0.4;
+      var fell = clock - goose.fallAt, won = clock - goose.winAt;
+      if (fell >= 0 && fell < 3) { g.lean = -1.35 * ease(fell / 0.3); g.x += 0.9 * ease(fell / 0.35); g.hop = 0.25 * Math.sin(Math.min(1, fell / 0.35) * Math.PI); g.honk = true; }
+      if (won >= 0 && won < 30) { g.hop = Math.abs(Math.sin(won * 9)) * 0.4; g.flap = Math.max(0, Math.sin(won * 18)); g.honk = (won % 0.7) < 0.35; g.mad = false; }
+    }
+    if (fault && mode === 'reveal') { g.mad = !S.answered; g.honk = !S.answered; }
+    G.goose(R, g);
+    if (showMe || mode === 'intro') {
+      var sw = clock - me.swingAt, swing = sw >= 0 && sw < 0.45 ? Math.sin(sw / 0.45 * Math.PI) : 0;
+      G.player(R, { x: me.x, z: me.z, swing: swing, hop: swing * 0.45 });
+    }
+
+    for (i = bits.length - 1; i >= 0; i--) {
+      var b = bits[i];
+      b.life -= dt; b.v[1] -= 6 * dt;
+      for (var j = 0; j < 3; j++) b.p[j] += b.v[j] * dt * (j === 1 && b.v[1] < 0 ? 0.35 : 1);
+      if (b.life <= 0 || b.p[1] < 0) bits.splice(i, 1); else R.draw('box', G.M(b.p[0], b.p[1], b.p[2], 0.09, 0.015, 0.06, b.r + clock * 4, b.r + clock * 7), b.c, { flat: 1 });
+    }
+
+    G.court(R, P, tex, clock, cheer, netShake, fault ? SCENES[q.scene].x + 0.74 : undefined);
+
+    var playing = mode === 'ask' || mode === 'reveal';
+    name(nameMe, showMe && playing ? [me.x, 1.85, me.z] : null);
+    name(nameGoose, playing && !call ? [g.x, 1.95, g.z] : null);
+
+    var k2 = calm ? 1 : 1 - Math.exp(-dt * 5);
+    cam.p = mix(cam.p, want.p, k2); cam.t = mix(cam.t, want.t, k2);
+    var h = canvas.clientHeight || 1, free = (top_.hidden ? 0 : top_.offsetTop + top_.offsetHeight) + (card.offsetTop || h);
+    lift = lerp(lift, Math.max(0, 1 - free / h), k2);
+    var j2 = shake > 0.3 ? (shake - 0.3) * 0.6 : 0;
+    R.render({ p: [cam.p[0] + Math.sin(clock * 90) * j2, cam.p[1] + Math.cos(clock * 77) * j2, cam.p[2]], t: cam.t }, lift, [0.09, 0.11, 0.2]);
+
+    if (S.mode === 'ask') {
+      var left = 1 - Math.max(0, clock - S.t0 - S.wait) / S.total, bar = $('bar');
+      if (bar) { bar.style.transform = 'scaleX(' + Math.max(0, left) + ')'; bar.className = left < 0.3 ? 'low' : ''; }
+      if (left <= 0) answer(null, true);
+    }
+  }
+  /* a little star where something is struck */
+  function burst(p, age, where) {
+    if (age < 0 || age > 0.45) return;
+    var at = where || p, r = 0.09 + age * 0.9;
+    for (var i = 0; i < 8; i++) {
+      var a = i * Math.PI / 4, d = [0, Math.sin(a), Math.cos(a)];
+      R.draw('tube', G.between([at[0], at[1] + d[1] * r * 0.5, at[2] + d[2] * r * 0.5], [at[0], at[1] + d[1] * r, at[2] + d[2] * r], 0.02), G.colors.yellow, { flat: 1 });
+    }
+  }
+
+  /* ---- input: swipe anywhere, buttons or arrow keys ---- */
+  var x0 = 0, dx = 0, swiping = false;
+  function paint() {
+    card.style.transform = 'translateX(' + dx + 'px) rotate(' + dx / 28 + 'deg)';
+    var y = $('sYes'), n = $('sNo');
+    if (y) { y.style.opacity = Math.max(0, Math.min(1, dx / 70)); n.style.opacity = Math.max(0, Math.min(1, -dx / 70)); }
+  }
+  document.addEventListener('pointerdown', function (e) {
+    wake();
+    if (S.mode !== 'ask' || e.target.closest('button')) return;
+    swiping = true; x0 = e.clientX; dx = 0; card.classList.remove('back');
+  });
+  document.addEventListener('pointermove', function (e) { if (swiping && S.mode === 'ask') { dx = e.clientX - x0; paint(); } });
+  function up(cancelled) {
+    if (!swiping) return;
+    swiping = false;
+    if (!cancelled && Math.abs(dx) > Math.min(110, card.offsetWidth * 0.25)) answer(dx > 0);
+    if (S.mode === 'ask') { card.classList.add('back'); dx = 0; paint(); }
+  }
+  document.addEventListener('pointerup', function () { up(false); });
+  document.addEventListener('pointercancel', function () { up(true); });
   app.addEventListener('click', function (e) {
-    var b = e.target.closest('[data-act]');
+    var b = e.target.closest('button');
     if (!b) return;
+    wake();
+    if (b === mute) { muted = !muted; write('bc_play_mute', muted ? '1' : '0'); muteIcon(); wake(); return; }
     var act = b.getAttribute('data-act');
-    if (act === 'start') start(); else if (act === 'next') next(); else answer(act === 'in');
+    if (act === 'start') start(); else if (act === 'next') next(); else if (act) answer(act === 'yes');
   });
   document.addEventListener('keydown', function (e) {
     if (e.repeat) return;
+    wake();
     if (e.key === 'ArrowLeft') answer(false);
     else if (e.key === 'ArrowRight') answer(true);
-    else if (e.key === 'Enter' && S && S.answered && !(e.target.closest && e.target.closest('button'))) next();
+    else if (e.key === 'Enter' && !(e.target.closest && e.target.closest('button'))) { if (S.mode === 'reveal') next(); else if (S.mode !== 'ask') start(); }
   });
+
+  if (!R) {
+    card.className = 'g-card intro';
+    card.innerHTML = '<h1>Ngỗng Đòi Lông</h1><p>Máy này không vẽ được 3D. Thử trình duyệt khác nhé.<small>This browser cannot draw 3D. Please try another one.</small></p>';
+    mute.hidden = true;
+    return;
+  }
   intro();
+  var last = null;
+  requestAnimationFrame(function loop(ms) {
+    var dt = last === null ? 0 : Math.min(0.05, (ms - last) / 1000);   /* time away from the page does not count */
+    last = ms; clock += dt;
+    frame(dt);
+    requestAnimationFrame(loop);
+  });
 })();

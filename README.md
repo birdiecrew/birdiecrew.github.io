@@ -58,7 +58,7 @@ assets/core.js        the rules: credits, cap, make-ups, timetable, fees
 assets/store.js       save file, working copy, cards, links, report
 assets/sample.js      the made-up sample class
 assets/admin*.js, student*.js, ui.js, *.css   screens and texts (Vietnamese and English)
-play/index.html       "IN hay OUT?" swipe game, a prototype; not linked from the other pages (assets/play*.js, play.css)
+play/index.html       "Ngỗng Đòi Lông", a 3D swipe quiz game; not linked from the other pages (assets/play*.js, play.css)
 tests/                node tests, browser tests, the runner
 ```
 

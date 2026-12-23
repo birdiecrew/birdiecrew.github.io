@@ -1,4 +1,4 @@
-/* In or Out: the court and the cards. No drawing and no page here, so it can be tested with node.
+/* Goose Rally: the court and the cards. No drawing and no page here, so it can be tested with node.
    Metres. One half court: x runs across (0 to 6.10), y is the distance from the net (0) to the back line (6.70).
    A line belongs to the area it bounds, so a shuttle on the line is in. */
 (function (root) {
@@ -75,14 +75,6 @@
     return c;
   };
 
-  /* half in, half out, in a random order, no two the same kind */
-  P.deck = function (rnd, n) {
-    n = n || 10;
-    var ins = shuffle(P.KINDS_IN.slice(), rnd).slice(0, Math.ceil(n / 2));
-    var outs = shuffle(P.KINDS_OUT.slice(), rnd).slice(0, Math.floor(n / 2));
-    return shuffle(ins.concat(outs), rnd).map(function (k) { return P.card(k, rnd); });
-  };
-
   /* the one short line shown after an answer */
   P.why = function (c) {
     if (/Line$/.test(c.kind)) return ['Chạm vạch là trong', 'On the line is in'];
@@ -95,6 +87,95 @@
     if (c.kind === 'rallyNet') return ['Sát lưới vẫn trong', 'Near the net is still in'];
     return ['Trong sân', 'Well inside'];
   };
+
+  /* ---- every card is one sentence to judge: yes = it is true (swipe right) ---- */
+  var F = function (id, yes, pic, vi, en, wvi, wen) { return { id: id, yes: yes, pic: pic, q: [vi, en], why: [wvi, wen] }; };
+  P.FACTS = [
+    F('feathers', true, '🪶', 'Quả cầu chuẩn có 16 lông', 'A shuttle has 16 feathers', '16 chiếc, cắm vào đế', '16, fixed in the base'),
+    F('smash', true, '🚀', 'Có cú đập nhanh hơn 500 km/h', 'A smash has topped 500 km/h', '565 km/h, Rankireddy, 2023', 'Guinness record, 2023'),
+    F('oly92', true, '🏅', 'Cầu lông vào Olympic năm 1992', 'Olympic sport since 1992', 'Barcelona 1992', 'Barcelona 1992'),
+    F('mixed', false, '👫', 'Olympic 1992 đã có đôi nam nữ', 'Mixed doubles was there in 1992', 'Mãi tới 1996 mới có', 'It was added in 1996'),
+    F('minh', true, '🇻🇳', 'Tiến Minh từng có huy chương thế giới', 'Nguyễn Tiến Minh has a World medal', 'HCĐ thế giới 2013', 'World bronze, 2013'),
+    F('minhgold', false, '🥇', 'Tiến Minh vô địch thế giới 2013', 'Tiến Minh was 2013 World Champion', 'Huy chương đồng', 'He took bronze'),
+    F('netmid', false, '📏', 'Giữa lưới cao bằng hai đầu cột', 'The net is as high in the middle', 'Giữa 1,524 m · cột 1,55 m', 'It sags: 1.524 m vs 1.55 m'),
+    F('net2m', false, '🥅', 'Cột lưới cao 2 mét', 'Net posts are 2 m tall', 'Chỉ 1,55 m', 'Only 1.55 m'),
+    F('wide', true, '↔️', 'Sân đôi rộng hơn sân đơn', 'The doubles court is wider', '6,10 m so với 5,18 m', '6.10 m vs 5.18 m'),
+    F('long', false, '↕️', 'Sân đôi dài hơn sân đơn', 'The doubles court is longer', 'Cùng dài 13,4 m', 'Both are 13.4 m'),
+    F('line', false, '〰️', 'Cầu rơi trúng vạch là OUT', 'On the line means out', 'Chạm vạch là trong', 'On the line is in'),
+    F('to15', true, '🆕', 'Từ 2027, BWF chơi ván 15 điểm', 'From 2027, BWF games go to 15', 'Áp dụng từ 4/1/2027', 'Starts 4 January 2027'),
+    F('games3', false, '🏆', 'Phải thắng 3 ván mới thắng trận', 'You need 3 games to win a match', 'Thắng 2 trên 3', 'Best of three'),
+    F('rallypoint', false, '🔔', 'Chỉ bên giao cầu mới được điểm', 'Only the server can score', 'Mỗi pha đều tính điểm', 'Every rally scores'),
+    F('cork', true, '🍾', 'Đế cầu xịn làm bằng gỗ bần', 'Good shuttles have a cork base', 'Cork, bọc da mỏng', 'Cork under thin leather'),
+    F('goosefeather', true, '😤', 'Lông cầu có thể là lông ngỗng', 'Feathers can come from geese', 'Ngỗng (đang giận) hoặc vịt', 'Goose or duck. The goose knows'),
+    F('heavy', false, '⚖️', 'Một quả cầu nặng khoảng 50 g', 'A shuttle weighs about 50 g', 'Chỉ khoảng 5 g', 'Only about 5 g'),
+    F('lindan', true, '🐉', 'Lin Dan 2 lần vô địch Olympic', 'Lin Dan won 2 Olympic golds', 'Bắc Kinh 2008, London 2012', 'Beijing 2008, London 2012'),
+    F('axelsen', true, '🇩🇰', 'Viktor Axelsen là người Đan Mạch', 'Viktor Axelsen is Danish', 'Đan Mạch', 'From Denmark'),
+    F('racket', false, '🏋️', 'Vợt cầu lông nặng hơn nửa ký', 'A racket weighs over half a kilo', 'Thường chưa tới 100 g', 'Usually under 100 g'),
+    F('jump', false, '🦘', 'Giao cầu được nhảy lên', 'You may jump while serving', 'Chân phải chạm sàn', 'Feet stay on the floor'),
+    F('partner', false, '🤝', 'Đôi được chuyền cầu cho nhau', 'Partners may pass to each other', 'Mỗi bên chỉ đánh 1 lần', 'One hit per side'),
+    F('ownbody', true, '💥', 'Cầu trúng người là mất điểm', 'Shuttle hits you: you lose the rally', 'Trúng người là lỗi', 'It is a fault')
+  ];
+
+  /* umpire cards: the goose acts it out; the sentence is "the goose played by the rules" */
+  var U = function (id, fault, wvi, wen, serve) { return { id: id, fault: fault, serve: !!serve, why: [wvi, wen] }; };
+  P.SCENES = [
+    U('netTouch', true, 'Vợt chạm lưới là lỗi', 'Racket on the net is a fault'),
+    U('followThrough', false, 'Đánh bên mình, vợt theo qua: được', 'Following through over the net is fine'),
+    U('reachOver', true, 'Đánh cầu bên sân người ta là lỗi', 'Hit it on your own side of the net'),
+    U('highServe', true, 'Giao cầu phải dưới 1,15 m', 'Serves are hit below 1.15 m', true),
+    U('lowServe', false, 'Dưới 1,15 m: hợp lệ', 'Below 1.15 m is legal', true),
+    U('netCord', false, 'Chạm lưới qua vẫn tính', 'A net cord that goes over plays on', true),
+    U('bodyHit', true, 'Cầu trúng người là lỗi', 'The shuttle may not touch you'),
+    U('doubleHit', true, 'Đánh 2 lần liên tiếp là lỗi', 'Two hits in a row is a fault'),
+    U('clear', false, 'Cú đánh sạch sẽ', 'A clean shot')
+  ];
+
+  /* which box to serve from: even score on the right, odd on the left */
+  P.sideCard = function (rnd) {
+    var score = Math.floor(rnd() * 15), askRight = rnd() < 0.5, even = score % 2 === 0;
+    return { type: 'side', score: score, askRight: askRight, yes: even === askRight,
+      why: even ? ['Điểm chẵn: giao bên phải', 'Even score: right court'] : ['Điểm lẻ: giao bên trái', 'Odd score: left court'] };
+  };
+
+  /* an endless game: each call to next() gives a card. Every six cards hold two line calls, two facts,
+     one umpire scene and one serve-side card; nothing repeats until its bag is empty. */
+  P.game = function (rnd) {
+    var bags = {}, queue = ['call'], last = '';
+    function draw(name, source) {
+      if (!bags[name] || !bags[name].length) bags[name] = shuffle(source.slice(), rnd);
+      return bags[name].pop();
+    }
+    function refill() {
+      var six = ['call', 'call', 'fact', 'fact', 'fault', 'side'];
+      for (var tries = 0; tries < 30; tries++) {
+        shuffle(six, rnd);
+        var prev = last, ok = six.every(function (t) { var fine = t !== prev; prev = t; return fine; });
+        if (ok) break;
+      }
+      queue = six.slice();
+    }
+    return {
+      next: function (only) {
+        if (!queue.length) refill();
+        var type = queue.shift();
+        if (only) type = only;
+        last = type;
+        if (type === 'call') {
+          var kind = draw('kinds', P.KINDS_IN.concat(P.KINDS_OUT)), c = P.card(kind, rnd);
+          return { type: 'call', court: c, yes: c.in, why: P.why(c) };
+        }
+        if (type === 'fact') { var f = draw('facts', P.FACTS); return { type: 'fact', id: f.id, pic: f.pic, q: f.q, yes: f.yes, why: f.why }; }
+        if (type === 'fault') { var u = draw('scenes', P.SCENES); return { type: 'fault', scene: u.id, serve: u.serve, yes: !u.fault, why: u.why }; }
+        return P.sideCard(rnd);
+      }
+    };
+  };
+
+  /* points for a right answer: the streak multiplies, a quick swipe adds a little */
+  P.multiplier = function (streak) { return Math.min(4, 1 + Math.floor((streak - 1) / 3)); };
+  P.points = function (streak, timeLeft) { return (100 + Math.round(50 * Math.max(0, Math.min(1, timeLeft)))) * P.multiplier(streak); };
+  /* seconds to answer: shorter as the rally goes on, never too short to read */
+  P.seconds = function (type, turn) { return Math.max(type === 'call' ? 2.8 : 4.5, (type === 'call' ? 6 : 9) - 0.22 * turn); };
 
   root.PLAY = P;
   if (typeof module !== 'undefined') module.exports = P;
