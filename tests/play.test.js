@@ -1,4 +1,4 @@
-/* In or Out: the answers must be right, and every card must be readable. Run: node tests/play.test.js */
+/* Goose Rally: the answers must be right, and every card must be readable. Run: node tests/play.test.js */
 const assert = require('assert'), fs = require('fs'), path = require('path');
 const P = require('../assets/play-core.js');
 let p = 0, f = 0;
@@ -37,17 +37,44 @@ test('a shuttle is either on the middle of a line or clearly to one side of it',
     else assert(near >= 0.2, 'too close to call ' + near.toFixed(3) + ' ' + JSON.stringify(c));
   }
 });
-test('a deck is ten cards, five in and five out, no kind twice; the same seed repeats it', () => {
-  for (let s = 0; s < 200; s++) {
-    const d = P.deck(P.random(s));
-    assert(d.length === 10 && d.filter((c) => c.in).length === 5 && new Set(d.map((c) => c.kind)).size === 10);
-    assert.deepStrictEqual(d, P.deck(P.random(s)));
-    for (const c of d) assert(P.why(c).every(Boolean));
+test('every six cards: two line calls, two facts, one umpire scene, one serve side; never the same kind twice running', () => {
+  for (let s = 0; s < 100; s++) {
+    const g = P.game(P.random(s)), first = g.next(), cards = [];
+    assert.strictEqual(first.type, 'call', 'the first card is a line call');
+    for (let i = 0; i < 60; i++) cards.push(g.next());
+    for (let i = 0; i < 60; i += 6) assert.strictEqual(cards.slice(i, i + 6).map((c) => c.type).sort().join(), 'call,call,fact,fact,fault,side');
+    cards.reduce((prev, c) => { assert.notStrictEqual(c.type, prev); return c.type; }, first.type);
+    for (const c of cards) assert(typeof c.yes === 'boolean' && c.why.every(Boolean), JSON.stringify(c));
   }
+});
+test('the same seed repeats a game; facts do not repeat until all are used', () => {
+  const take = (s, n, only) => { const g = P.game(P.random(s)); return Array.from({ length: n }, () => g.next(only)); };
+  assert.deepStrictEqual(take(3, 40), take(3, 40));
+  assert.strictEqual(new Set(take(5, P.FACTS.length, 'fact').map((c) => c.id)).size, P.FACTS.length);
+  assert.strictEqual(new Set(take(5, P.SCENES.length, 'fault').map((c) => c.scene)).size, P.SCENES.length);
+  assert.strictEqual(new Set(P.FACTS.map((f) => f.id)).size, P.FACTS.length);
+});
+test('serve side: even score on the right, odd on the left', () => {
+  const rnd = P.random(11);
+  for (let i = 0; i < 500; i++) { const c = P.sideCard(rnd); assert.strictEqual(c.yes, (c.score % 2 === 0) === c.askRight); }
+});
+test('every umpire scene has an animation, and there are both faults and fair shots', () => {
+  const js = fs.readFileSync(path.join(__dirname, '..', 'assets/play.js'), 'utf8');
+  for (const u of P.SCENES) assert(new RegExp('\\b' + u.id + ': \\{ x:').test(js), u.id);
+  assert(P.SCENES.some((u) => u.fault) && P.SCENES.some((u) => !u.fault));
+  const g = P.game(P.random(1));                              /* the sentence is "the goose played by the rules" */
+  for (let i = 0; i < P.SCENES.length; i++) { const c = g.next('fault'); assert.strictEqual(c.yes, !P.SCENES.find((u) => u.id === c.scene).fault, c.scene); }
+});
+test('points grow with the streak and a quick answer; the time to answer shrinks but stays readable', () => {
+  assert.strictEqual(P.points(1, 0), 100);
+  assert.strictEqual(P.points(1, 1), 150);
+  assert.strictEqual(P.points(4, 0), 200);
+  assert.strictEqual(P.points(99, 0), 400);
+  assert(P.seconds('fact', 0) > P.seconds('fact', 10) && P.seconds('fact', 999) === 4.5 && P.seconds('call', 999) === 2.8);
 });
 test('the game page sends nothing anywhere', () => {
   const read = (x) => fs.readFileSync(path.join(__dirname, '..', x), 'utf8');
   assert(/connect-src 'none'/.test(read('play/index.html')) && /name="robots" content="noindex"/.test(read('play/index.html')));
-  assert(!/fetch\(|XMLHttpRequest|WebSocket|sendBeacon/.test(read('assets/play.js') + read('assets/play-core.js')));
+  assert(!/fetch\(|XMLHttpRequest|WebSocket|sendBeacon/.test(read('assets/play.js') + read('assets/play-core.js') + read('assets/play3d.js')));
 });
 console.log('play: ' + p + ' passed' + (f ? ', ' + f + ' FAILED' : ''));
