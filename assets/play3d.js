@@ -203,7 +203,7 @@
     }
     var vp = null, size = [1, 1];
     /* cam: {p: eye, t: target}; lift moves the picture up, and aside moves it left, out from under the card */
-    R.render = function (cam, lift, sky, aside) {
+    R.render = function (cam, lift, sky, aside, inset) {
       var dpr = Math.min(2, window.devicePixelRatio || 1), w = Math.max(1, Math.round(canvas.clientWidth * dpr)), h = Math.max(1, Math.round(canvas.clientHeight * dpr));
       if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
       size = [canvas.clientWidth, canvas.clientHeight];
@@ -233,10 +233,26 @@
       gl.viewport(0, 0, w, h);
       gl.clearColor(sky[0], sky[1], sky[2], 1);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      scene(vp, e, shading);
+      /* a second, closer look painted into a box of the screen: {x, y, w, h in css pixels, cam, fov} */
+      if (inset && inset.w > 0 && inset.h > 0) {
+        var bx = Math.round(inset.x * dpr), bw = Math.round(inset.w * dpr), bh = Math.round(inset.h * dpr), by = h - Math.round(inset.y * dpr) - bh;
+        var g = 1 / Math.tan(inset.fov / 2);
+        var close = new Float32Array([g * bh / bw, 0, 0, 0, 0, g, 0, 0, 0, 0, (far + near) / (near - far), -1, 0, 0, 2 * far * near / (near - far), 0]);
+        gl.viewport(bx, by, bw, bh);
+        gl.enable(gl.SCISSOR_TEST); gl.scissor(bx, by, bw, bh);
+        gl.disable(gl.BLEND); gl.depthMask(true);
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        scene(mul(close, view(inset.cam.p, inset.cam.t)), inset.cam.p, shading);
+        gl.disable(gl.SCISSOR_TEST);
+      }
+      solid = []; clear = [];
+    };
+    function scene(through, eye, shading) {
       gl.useProgram(main.p);
-      gl.uniformMatrix4fv(U.vp, false, vp);
+      gl.uniformMatrix4fv(U.vp, false, through);
       gl.uniformMatrix4fv(U.lvp, false, SUN);
-      gl.uniform3f(U.eye, e[0], e[1], e[2]);
+      gl.uniform3f(U.eye, eye[0], eye[1], eye[2]);
       gl.uniform1i(U.tex, 0); gl.uniform1i(U.sun, 1);
       gl.uniform1f(U.shadows, shading ? 1 : 0);
       solid.forEach(function (item) { paint(item); });
@@ -251,8 +267,7 @@
       gl.enable(gl.BLEND); gl.depthMask(false);
       clear.forEach(function (item) { gl.blendFunc(gl.SRC_ALPHA, item[3].add ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA); paint(item); });
       gl.depthMask(true);
-      solid = []; clear = [];
-    };
+    }
     /* where a point of the world shows on the screen, in css pixels */
     R.project = function (p) {
       if (!vp) return [0, 0];
@@ -267,7 +282,7 @@
   function hex(s) { return [parseInt(s.slice(1, 3), 16) / 255, parseInt(s.slice(3, 5), 16) / 255, parseInt(s.slice(5, 7), 16) / 255]; }
   var C = { white: hex('#fdfbf4'), cream: hex('#f1ead8'), orange: hex('#ff9f1c'), dorange: hex('#e07a0a'), black: hex('#1d1d22'), red: hex('#e5484d'),
     skin: hex('#f2bd91'), hair: hex('#3a2a24'), shirt: hex('#2f6fed'), shorts: hex('#20305c'), shoe: hex('#f7f7f7'), mat: hex('#1f8a63'), mat2: hex('#177452'),
-    pink: hex('#ff9aa8'), line: hex('#ffffff'), steel: hex('#cfd6e4'), yellow: hex('#ffd23f'), frame: hex('#ffcc00'), grip: hex('#2b2b30'), wall: hex('#232a44'), stand: hex('#343e63') };
+    pink: hex('#ff9aa8'), rose: hex('#ffd3e2'), rose2: hex('#f7bcd2'), bow: hex('#ff3d8b'), line: hex('#ffffff'), steel: hex('#cfd6e4'), yellow: hex('#ffd23f'), frame: hex('#ffcc00'), grip: hex('#2b2b30'), wall: hex('#232a44'), stand: hex('#343e63') };
   G.colors = C;
   G.hex = hex;
 
@@ -398,7 +413,8 @@
 
   /* the goose, facing +z. o: x, z, hop, lean (fall), flap, hand, head (racket), mad, honk, t (time) */
   G.goose = function (R, tex, o) {
-    var x = o.x, z = o.z, h = o.hop || 0, lean = o.lean || 0, t = o.t || 0;
+    var x = o.x, z = o.z, h = o.hop || 0, lean = o.lean || 0, t = o.t || 0, lady = o.lady;
+    var coat = lady ? C.rose : C.white, shade = lady ? C.rose2 : C.cream;
     /* a point of the body, tipped over sideways about the feet */
     function at(px, py, pz) { var c = Math.cos(lean), s = Math.sin(lean); return [x + px * c - py * s, Math.max(0.1, px * s + py * c) + h, z + pz]; }
     function ball(p, sx, sy, sz, col, ry, rx, rz) { R.draw('sphere', M(p[0], p[1], p[2], sx, sy, sz, ry || 0, rx || 0, (rz || 0) + lean), col); }
@@ -411,18 +427,24 @@
         R.draw('sphere', between(at(s, 0.035, 0), at(s + Math.sin(toe) * 0.2, 0.03, Math.cos(toe) * 0.24), 0.05, 0.03), C.orange);
       });
     });
-    ball(at(0, 0.68, -0.05), 0.42, 0.37, 0.52, C.white, 0, -0.12);
-    ball(at(0, 0.63, 0.1), 0.34, 0.31, 0.4, C.white);
-    [-0.3, 0, 0.3].forEach(function (s) { R.draw('cone', between(at(s * 0.3, 0.76, -0.45), at(s, 0.96 + (s ? -0.05 : 0.05), -0.82), 0.13, 0.05), s ? C.white : C.cream); });
+    ball(at(0, 0.68, -0.05), 0.42, 0.37, 0.52, coat, 0, -0.12);
+    ball(at(0, 0.63, 0.1), 0.34, 0.31, 0.4, coat);
+    [-0.3, 0, 0.3].forEach(function (s) { R.draw('cone', between(at(s * 0.3, 0.76, -0.45), at(s, 0.96 + (s ? -0.05 : 0.05), -0.82), 0.13, 0.05), s ? coat : shade); });
     var headAt = at(0, 1.45 + (o.nod || 0), 0.45), hx = headAt[0], hy = headAt[1], hz = headAt[2];
-    R.draw('tube', between(at(0, 0.82, 0.28), headAt, 0.11), C.white);
-    ball(headAt, 0.21, 0.2, 0.21, C.white);
-    /* headband, with two ribbons flying */
-    R.draw('ring', M(hx, hy + 0.07, hz, 0.195, 0.195, 0.3, 0, Math.PI / 2 - 0.12, lean), C.red);
-    [-1, 1].forEach(function (s) {
-      var f = Math.sin(t * 9 + s) * 0.05;
-      R.draw('box', between([hx + s * 0.04, hy + 0.07, hz - 0.19], [hx + s * 0.13 + f, hy - 0.04 + f, hz - 0.46], 0.075, 0.018), C.red);
-    });
+    R.draw('tube', between(at(0, 0.82, 0.28), headAt, 0.11), coat);
+    ball(headAt, 0.21, 0.2, 0.21, coat);
+    if (lady) {
+      /* a big bow */
+      [-1, 1].forEach(function (s) { R.draw('cone', between([hx + s * 0.34, hy + 0.3, hz - 0.02], [hx, hy + 0.22, hz - 0.02], 0.15, 0.07), C.bow); });
+      R.draw('sphere', M(hx, hy + 0.22, hz - 0.02, 0.085, 0.085, 0.085), C.bow);
+    } else {
+      /* headband, with two ribbons flying */
+      R.draw('ring', M(hx, hy + 0.07, hz, 0.195, 0.195, 0.3, 0, Math.PI / 2 - 0.12, lean), C.red);
+      [-1, 1].forEach(function (s) {
+        var f = Math.sin(t * 9 + s) * 0.05;
+        R.draw('box', between([hx + s * 0.04, hy + 0.07, hz - 0.19], [hx + s * 0.13 + f, hy - 0.04 + f, hz - 0.46], 0.075, 0.018), C.red);
+      });
+    }
     /* beak, nostrils and cheeks */
     R.draw('cone', between([hx, hy - 0.025, hz + 0.15], [hx, hy - 0.075 + (o.honk ? 0.05 : 0), hz + 0.5], 0.115, 0.07), C.orange);
     R.draw('cone', between([hx, hy - 0.085, hz + 0.13], [hx, hy - (o.honk ? 0.27 : 0.11), hz + 0.4], 0.085, 0.045), C.dorange);
@@ -438,24 +460,25 @@
         R.draw('sphere', M(ex - s * 0.012, ey - 0.008, ez + 0.033, 0.031, 0.037, 0.018), C.black, { flat: 1 });
         R.draw('sphere', M(ex - s * 0.022, ey + 0.009, ez + 0.05, 0.01, 0.011, 0.006), C.white, { flat: 1 });
       }
-      R.draw('box', M(ex, ey + 0.085, ez + 0.03, 0.13, 0.032, 0.035, 0, 0, s * (o.mad === false ? -0.15 : 0.42) + lean), C.black);
+      if (lady) [0, 1, 2].forEach(function (k) { R.draw('box', between([ex + s * (0.015 + k * 0.018), ey + 0.055 - k * 0.012, ez + 0.035], [ex + s * (0.05 + k * 0.035), ey + 0.125 - k * 0.028, ez + 0.035], 0.012), C.black, { flat: 1 }); });
+      else R.draw('box', M(ex, ey + 0.085, ez + 0.03, 0.13, 0.032, 0.035, 0, 0, s * (o.mad === false ? -0.15 : 0.42) + lean), C.black);
     });
     R.ink = 0.016;
     /* left wing flaps, right wing holds the racket */
     var flap = o.flap || 0;
     [0, 1, 2].forEach(function (k) {
-      ball(at(-0.43 - flap * (0.1 + k * 0.04) - k * 0.02, 0.76 + flap * (0.2 + k * 0.07) - k * 0.085, -0.02 - k * 0.11), 0.075, 0.13 - k * 0.012, 0.3, k === 1 ? C.white : C.cream, 0, -0.3 - k * 0.1, -0.2 - flap * 1.1);
+      ball(at(-0.43 - flap * (0.1 + k * 0.04) - k * 0.02, 0.76 + flap * (0.2 + k * 0.07) - k * 0.085, -0.02 - k * 0.11), 0.075, 0.13 - k * 0.012, 0.3, k === 1 ? coat : shade, 0, -0.3 - k * 0.1, -0.2 - flap * 1.1);
     });
     var hand = o.hand || at(0.6, 0.85, 0.2), head = o.head || at(0.82, 1.3, 0.3);
-    R.draw('tube', between(at(0.34, 0.82, 0.05), hand, 0.1, 0.06), C.cream);
-    ball(hand, 0.085, 0.07, 0.08, C.cream);
+    R.draw('tube', between(at(0.34, 0.82, 0.05), hand, 0.1, 0.06), shade);
+    ball(hand, 0.085, 0.07, 0.08, shade);
     racket(R, tex, hand, head);
     R.ink = 0;
   };
 
   /* you, seen from behind, facing -z. swing 0..1 */
   G.player = function (R, tex, o) {
-    var x = o.x, z = o.z, y = o.hop || 0, s = o.swing || 0;
+    var x = o.x, z = o.z, y = o.hop || 0, s = o.swing || 0, shirt = o.mate ? C.bow : C.shirt;
     G.shadow(R, x, z, 0.34, 0.18);
     R.ink = 0.013;
     [-0.13, 0.13].forEach(function (k) {
@@ -465,16 +488,20 @@
       R.draw('sphere', M(x + k * 1.3, y + 0.075, z + 0.07, 0.07, 0.035, 0.05), C.red);
     });
     R.draw('sphere', M(x, y + 0.58, z, 0.23, 0.17, 0.18), C.shorts);
-    R.draw('sphere', M(x, y + 0.86, z, 0.25, 0.32, 0.18), C.shirt);
+    R.draw('sphere', M(x, y + 0.86, z, 0.25, 0.32, 0.18), shirt);
+    if (o.mate) {
+      R.draw('sphere', M(x, y + 1.36, z + 0.29, 0.09, 0.09, 0.09), C.hair);
+      R.draw('cone', between([x, y + 1.34, z + 0.29], [x, y + 0.99, z + 0.36], 0.09, 0.09), C.hair);
+    }
     R.draw('wall', M(x, y + 0.92, z + 0.19, 0.3, 0.15, 1), [1, 1, 1], { tex: tex.shirt, flat: 1, see: 1 });
     R.draw('sphere', M(x, y + 1.34, z, 0.23, 0.23, 0.23), C.skin);
     R.draw('sphere', M(x, y + 1.39, z + 0.03, 0.245, 0.215, 0.245), C.hair);
     [-1, 1].forEach(function (k) { R.draw('sphere', M(x + k * 0.235, y + 1.32, z, 0.045, 0.065, 0.04), C.skin); });
-    R.draw('ring', M(x, y + 1.41, z + 0.03, 0.245, 0.245, 0.28, 0, Math.PI / 2), C.red);
-    R.draw('tube', between([x - 0.2, y + 1.02, z], [x - 0.45, y + 0.8 + s * 0.3, z - 0.15], 0.055), C.shirt);
+    R.draw('ring', M(x, y + 1.41, z + 0.03, 0.245, 0.245, 0.28, 0, Math.PI / 2), o.mate ? C.yellow : C.red);
+    R.draw('tube', between([x - 0.2, y + 1.02, z], [x - 0.45, y + 0.8 + s * 0.3, z - 0.15], 0.055), shirt);
     R.draw('sphere', M(x - 0.46, y + 0.79 + s * 0.3, z - 0.16, 0.07, 0.07, 0.07), C.skin);
     var hand = [x + 0.4 - s * 0.25, y + 0.85 + s * 0.55, z - 0.1 - s * 0.35];
-    R.draw('tube', between([x + 0.2, y + 1.02, z], hand, 0.06), C.shirt);
+    R.draw('tube', between([x + 0.2, y + 1.02, z], hand, 0.06), shirt);
     R.draw('sphere', M(hand[0], hand[1], hand[2], 0.07, 0.07, 0.07), C.skin);
     racket(R, tex, hand, [hand[0] + 0.25 - s * 0.45, hand[1] + 0.45 - s * 0.15, hand[2] - s * 0.5]);
     R.ink = 0;

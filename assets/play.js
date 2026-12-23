@@ -99,9 +99,10 @@
   /* ---- the screen on top of the 3d court ---- */
   app.innerHTML = '<div class="g-shade" aria-hidden="true"></div><div class="g-top" id="top" hidden></div><div class="g-toast" id="toast" aria-live="polite"></div><div class="g-tag" id="tag" hidden>1,15 m</div>' +
     '<div class="g-name me" id="nameMe" hidden>BẠN</div><div class="g-name" id="nameGoose" hidden>NGỖNG</div>' +
-    '<div class="g-card" id="card"></div><button class="g-mute" id="mute" type="button" aria-label="Âm thanh · Sound"></button>';
+    '<div class="g-loupe" id="loupe" hidden><button type="button" class="g-replay" data-act="replay" aria-label="Xem lại">↻</button></div>' +
+    '<div class="g-card" id="card"></div><button class="g-mute" id="mute" type="button" aria-label="Âm thanh"></button>';
   var $ = function (id) { return document.getElementById(id); };
-  var card = $('card'), top_ = $('top'), toast = $('toast'), tag = $('tag'), mute = $('mute'), nameMe = $('nameMe'), nameGoose = $('nameGoose');
+  var card = $('card'), top_ = $('top'), toast = $('toast'), tag = $('tag'), mute = $('mute'), nameMe = $('nameMe'), nameGoose = $('nameGoose'), loupe = $('loupe');
   /* who is who: a name floating over a character, or nothing */
   function name(el, at) {
     el.hidden = !at;
@@ -121,48 +122,41 @@
   }
 
   /* the same two answers on every card: red SAI to the left, green ĐÚNG to the right */
-  var NO = { vi: 'SAI', en: 'false' }, YES = { vi: 'ĐÚNG', en: 'true' };
-  function chip(vi, en) { return '<span class="g-chip">' + vi + '<small>' + en + '</small></span>'; }
-  function sentence(vi, en) { return '<div class="g-q">' + vi + '<small>' + en + '</small></div>'; }
+  var NO = 'SAI', YES = 'ĐÚNG';
+  function sentence(text) { return '<div class="g-q">' + text + '</div>'; }
   function question(q) {
-    if (q.type === 'call') {
-      var c = q.court;
-      return '<div class="g-chips">' + (c.serve ? chip('🏸 Cú giao cầu', 'A serve') : chip('⚡ Đánh qua lại', 'A rally')) + (c.doubles ? chip('👥 Đánh đôi', 'Doubles') : chip('👤 Đánh đơn', 'Singles')) +
-        (c.serve ? chip(c.box === 'L' ? '🎯 Vào ô trái' : '🎯 Vào ô phải', c.box === 'L' ? 'To the left box' : 'To the right box') : '') + '</div>' +
-        sentence('Cầu này TRONG sân', 'This shuttle is in');
-    }
-    if (q.type === 'fact') return '<div class="g-pic" aria-hidden="true">' + q.pic + '</div><div class="g-q">' + q.q[0] + '<small>' + q.q[1] + '</small></div>';
-    if (q.type === 'side') return '<div class="g-board"><span>ĐIỂM CỦA BẠN<small>your score</small></span><b>' + q.score + '</b></div>' +
-      sentence('Bạn giao cầu từ bên ' + (q.askRight ? 'PHẢI' : 'TRÁI'), 'You serve from the ' + (q.askRight ? 'right' : 'left'));
-    return q.serve ? sentence('Ngỗng giao cầu đúng luật', 'The goose served by the rules') : sentence('Ngỗng chơi đúng luật', 'The goose played by the rules');
+    if (q.type === 'call') return sentence('Cầu này TRONG sân');     /* serve or rally, singles or doubles: the court shows it */
+    if (q.type === 'fact') return '<div class="g-pic" aria-hidden="true">' + q.pic + '</div>' + sentence(q.q[0]);
+    if (q.type === 'side') return '<div class="g-board"><span>ĐIỂM CỦA BẠN</span><b>' + q.score + '</b></div>' +
+      sentence('Bạn giao cầu từ bên ' + (q.askRight ? 'PHẢI' : 'TRÁI'));
+    return sentence(q.serve ? 'Ngỗng giao cầu đúng luật' : 'Ngỗng chơi đúng luật');
   }
   function showCard() {
     var q = S.q;
     card.className = 'g-card';
     card.style.transform = '';
     card.innerHTML = '<div class="g-time"><i id="bar"></i></div>' + question(q) +
-      '<div class="g-choices"><button type="button" class="g-btn no" data-act="no">⬅ ' + NO.vi + '<small>' + NO.en + '</small></button>' +
-      '<button type="button" class="g-btn yes" data-act="yes">' + YES.vi + ' ➡<small>' + YES.en + '</small></button></div>' +
-      '<div class="g-stamp yes" id="sYes">' + YES.vi + '</div><div class="g-stamp no" id="sNo">' + NO.vi + '</div>';
+      '<div class="g-choices"><button type="button" class="g-btn no" data-act="no">⬅ ' + NO + '</button>' +
+      '<button type="button" class="g-btn yes" data-act="yes">' + YES + ' ➡</button></div>' +
+      '<div class="g-stamp yes" id="sYes">' + YES + '</div><div class="g-stamp no" id="sNo">' + NO + '</div>';
   }
   function showVerdict(ok, timedOut) {
-    var q = S.q, right = (q.yes ? YES : NO).vi;
+    var q = S.q, right = q.yes ? YES : NO;
     card.className = 'g-card ' + (ok ? 'ok' : 'miss');
     card.style.transform = '';
-    card.innerHTML = '<div class="g-verdict" role="status"><div><em>' + (ok ? 'Chuẩn!' : timedOut ? '⏱ Hết giờ!' : 'Trật rồi!') + ' Câu đó ' + right + '.</em>' +
-      '<b>' + q.why[0] + '</b><small>' + q.why[1] + '</small></div></div>' +
-      (ok ? '' : '<div class="g-choices"><button type="button" class="g-btn go" data-act="next">Tiếp ➜<small>Next</small></button></div>');
+    card.innerHTML = '<div class="g-verdict" role="status"><div><em>' + (ok ? 'Chuẩn!' : (timedOut ? '⏱ Hết giờ!' : 'Trật rồi!') + ' Câu đó ' + right + '.') + '</em>' +
+      '<b>' + q.why[0] + '</b></div></div>' +
+      (ok ? '' : '<div class="g-choices"><button type="button" class="g-btn go" data-act="next">Tiếp ➜</button></div>');
   }
 
   function intro() {
     S = { mode: 'intro' };
     top_.hidden = true;
     card.className = 'g-card intro';
-    card.innerHTML = '<h1>Ngỗng Đòi Lông</h1><p class="g-sub">The goose wants its feathers back</p>' +
-      '<p>Mỗi thẻ là một câu: đúng hay sai?<small>Each card says something: true or false?</small></p>' +
-      '<p class="g-how"><span class="no">⬅ vuốt: SAI</span><span class="yes">vuốt: ĐÚNG ➡</span></p>' +
+    card.innerHTML = '<h1>Cầu Khó Đỡ</h1>' +
+      '<p class="g-how"><span class="no">⬅ ' + NO + '</span><span class="yes">' + YES + ' ➡</span></p>' +
       (best() ? '<p class="g-best">🏆 ' + best() + '</p>' : '') +
-      '<div class="g-choices"><button type="button" class="g-btn go" data-act="start">Chơi<small>Play</small></button></div>';
+      '<div class="g-choices"><button type="button" class="g-btn go" data-act="start">Chơi</button></div>';
   }
   function start() {
     var rnd = P.random(seed || (Date.now() % 2147483647));
@@ -174,16 +168,16 @@
     var q = S.q = S.game.next(only);
     S.t0 = clock; S.answered = null; S.beeped = false;
     S.total = P.seconds(q.type, S.turn++);
-    S.wait = q.type === 'call' ? 1.15 : 0;        /* a line call can be answered once the shuttle is down */
+    S.stage = q.type === 'call' ? P.stage(q.court, S.rnd) : null;
+    S.wait = S.stage ? S.stage.land : 0;          /* a line call can be answered once the shuttle is down */
+    S.replayAt = null; S.heard = 0;
     S.mode = 'ask';
     hud();
     goose.fallAt = goose.winAt = -9;
-    if (q.type === 'call') {
-      var c = q.court;
-      goose.tx = c.serve ? (c.box === 'L' ? 1.5 : -1.5) : (c.x > P.WIDTH / 2 ? -1.2 : 1.2); goose.tz = c.serve ? -2.8 : -3.2;
-    } else if (q.type !== 'fault') { goose.tx = (S.rnd() - 0.5) * 2.4; goose.tz = -3.2; }
+    if (S.stage) { goose.tx = S.stage.geese[0][0]; goose.tz = S.stage.geese[0][1]; }
+    else if (q.type !== 'fault') { goose.tx = (S.rnd() - 0.5) * 2.4; goose.tz = -3.2; }
     if (q.type === 'fault') { var sc = SCENES[q.scene]; goose.x = goose.tx = sc.x; goose.z = goose.tz = sc.z; }
-    else { goose.x = goose.tx; goose.z = goose.tz; goose.hitAt = clock; S.from = gooseRacket(); sfx.hit(); }
+    else { goose.x = goose.tx; goose.z = goose.tz; if (!S.stage) { goose.hitAt = clock; S.from = gooseRacket(); sfx.hit(); } }
     /* on a serve-side card you stand in the box the sentence names */
     me.x = q.type === 'side' ? (q.askRight ? 1.3 : -1.3) : 0;
     showCard();
@@ -199,11 +193,11 @@
       cheer = 1.6; me.swingAt = clock; goose.fallAt = clock + 0.45; shake = calm ? 0 : 0.5; plucked = false;
       sfx.hit(); sfx.good();
       if (S.hits % 5 === 0) { sfx.up(); say('Ngỗng nổi giận! 😤', 'mad'); confetti(); }
-      else say(S.streak > 2 ? 'COMBO x' + S.streak + '!' : ['SMASH!', 'BỐP!', 'HAY!'][S.hits % 3], 'good');
+      else say(S.streak > 2 ? 'LIỀN ' + S.streak + '!' : ['ĐẬP!', 'BỐP!', 'HAY!'][S.hits % 3], 'good');
       if (navigator.vibrate) navigator.vibrate(20);
     } else {
       S.streak = 0; S.lives--; goose.winAt = clock; sfx.land(); sfx.honk();
-      say('HONK!', 'bad');
+      say('QUÁC!', 'bad');
       if (navigator.vibrate) navigator.vibrate([40, 60, 40]);
     }
     hud();
@@ -217,15 +211,15 @@
   function finish() {
     var was = best(), score = S.score, hits = S.hits;
     if (score > was) write('bc_rally_best', String(score));
-    var title = hits >= 25 ? ['👑', 'Khắc tinh của Ngỗng', 'Goose nemesis'] : hits >= 15 ? ['🦅', 'Tay vợt xịn', 'Sharp player'] :
-      hits >= 7 ? ['🙂', 'Cũng được đó', 'Not bad'] : ['🤣', 'Ngỗng cười bạn', 'The goose is laughing'];
+    var title = hits >= 25 ? ['👑', 'Khắc tinh của Ngỗng'] : hits >= 15 ? ['🦅', 'Tay vợt xịn'] :
+      hits >= 7 ? ['🙂', 'Cũng được đó'] : ['🤣', 'Ngỗng cười bạn'];
     S = { mode: 'over' };
     top_.hidden = true;
     goose.tx = 0; goose.tz = -1.6; goose.winAt = clock;
     card.className = 'g-card intro';
-    card.innerHTML = '<div class="g-pic">' + title[0] + '</div><h1>' + title[1] + '</h1><p class="g-sub">' + title[2] + '</p><div class="g-final">' + score + '</div>' +
-      '<p>' + hits + ' quả đánh trả · returns<br>' + (score > was ? '<b>🎉 Kỷ lục mới · New best</b>' : '🏆 ' + was) + '</p>' +
-      '<div class="g-choices"><button type="button" class="g-btn go" data-act="start">Phục thù ↻<small>Rematch</small></button></div>';
+    card.innerHTML = '<div class="g-pic">' + title[0] + '</div><h1>' + title[1] + '</h1><div class="g-final">' + score + '</div>' +
+      '<p>' + (score > was ? '<b>🎉 Kỷ lục mới</b>' : '🏆 ' + was) + '</p>' +
+      '<div class="g-choices"><button type="button" class="g-btn go" data-act="start">Phục thù ↻</button></div>';
     if (score > was) confetti();
   }
 
@@ -249,6 +243,17 @@
   }
 
   /* ---- one frame ---- */
+  /* the close-up: the server while the shuttle is still in hand (that is what a serve looks like), then the landing spot */
+  function closeUp() {
+    var st = S.stage, t2 = clock - (S.replayAt === null ? S.t0 : S.replayAt);
+    if (st.serve && t2 < st.segs[0].t0 + 0.3) {
+      var g = st.geese[0], side = g[0] < 0 ? 1 : -1;
+      return { server: true, fov: 0.6, cam: { p: [g[0] + side * 2.7, 2, g[1] + 3.3], t: [g[0] + 0.15, 0.95, g[1] + 0.3] } };
+    }
+    if (clock - S.t0 < S.wait) return null;
+    return { server: false, fov: 0.55, cam: { p: [st.spot[0], 3, st.spot[2] + 1.1], t: [st.spot[0], 0, st.spot[2]] } };
+  }
+
   function frame(dt) {
     var q = S.q, mode = S.mode, want, i;
     var g = { x: goose.x, z: goose.z, hop: 0, lean: 0, flap: 0 }, showMe = false, netShake = 0, fault = mode !== 'intro' && mode !== 'over' && q && q.type === 'fault';
@@ -282,26 +287,66 @@
         tag.hidden = false; tag.style.left = at[0] + 'px'; tag.style.top = at[1] + 'px';
       }
     } else if (call) {
-      var c = q.court, spot = spotOf(c), down = clock - S.t0 >= S.wait;
-      var p = flight(S.from, spot, (clock - S.t0) / S.wait, c.serve ? 2.1 : 1.3), ahead = flight(S.from, spot, (clock - S.t0 + 0.03) / S.wait, c.serve ? 2.1 : 1.3);
-      if (!down) {
-        want = { p: [spot[0] * 0.4, 6.2, 11.2], t: [spot[0] * 0.3, 0.3, 0.6] };
-        G.shuttle(R, p, [ahead[0] - p[0], ahead[1] - p[1], ahead[2] - p[2]], 1.3);
-        streak(p);
-      } else {
+      /* the point is played out: who is on court and how the shuttle was hit say what kind of call it is */
+      var c = q.court, st = S.stage, spot = st.spot, down = clock - S.t0 >= S.wait;
+      var t2 = clock - (S.replayAt === null ? S.t0 : S.replayAt), flying = t2 < st.land, seg = null;
+      for (i = 0; i < st.segs.length; i++) if (t2 >= st.segs[i].t0 && t2 < st.segs[i].t1) seg = st.segs[i];
+      for (i = S.heard; i < st.segs.length && t2 >= st.segs[i].t0; i++) { sfx.hit(); S.heard++; }
+      if (flying) {
+        var p = st.segs[0].from, ahead = [p[0], p[1] - 0.6, p[2] + 0.8];     /* held, waiting to be served */
+        if (seg) {
+          var k = (t2 - seg.t0) / (seg.t1 - seg.t0);
+          p = flight(seg.from, seg.to, k, seg.high); ahead = flight(seg.from, seg.to, k + 0.03, seg.high);
+          streak(p);
+          burst(seg.from, t2 - seg.t0);
+        }
+        G.shuttle(R, p, [ahead[0] - p[0], ahead[1] - p[1], ahead[2] - p[2]], seg ? 1.6 : 2.2);
+        G.shadow(R, p[0], p[2], 0.18, 0.3);
+        /* a ring around a shuttle that is waiting to be served, so it shows against the white goose */
+        if (!seg) R.draw('ring', G.M(p[0], p[1], p[2] + 0.02, 0.24, 0.24, 0.025), G.colors.yellow, { flat: 1 });
+      }
+      if (down) {
         if (!S.beeped) { S.beeped = true; sfx.land(); card.classList.remove('waiting'); }
-        var near = mode === 'reveal';
-        want = near ? { p: [spot[0], 3.1, spot[2] + 1.7], t: [spot[0], 0, spot[2]] } : { p: [spot[0] * 0.65, 5.4, spot[2] + 3.4], t: [spot[0] * 0.65, 0, spot[2] - 0.2] };
         /* the exact spot, then the shuttle lying beside it so it never hides the line */
         R.draw('disc', G.M(spot[0], 0.011, spot[2], 0.068, 1, 0.068), G.colors.dorange, { flat: 1 });
         var pulse = 0.17 + (calm ? 0 : Math.sin(clock * 6) * 0.025);
         R.draw('ring', G.M(spot[0], 0.012, spot[2], pulse, pulse, 0.02, 0, Math.PI / 2), G.colors.yellow, { flat: 1 });
-        G.shuttle(R, [spot[0] + (spot[0] > 0 ? -0.28 : 0.28), 0.085, spot[2] + 0.1], [spot[0] > 0 ? 1 : -1, -0.1, -0.35], near ? 0.8 : 1);
-        if (near) {
+        if (!flying) {
+          G.shuttle(R, [spot[0] + (spot[0] > 0 ? -0.28 : 0.28), 0.085, spot[2] + 0.1], [spot[0] > 0 ? 1 : -1, -0.1, -0.35], 1);
+          var lastSeg = st.segs[st.segs.length - 1];                      /* the path of the last shot, as dots */
+          for (i = 1; i < 14; i++) { var dot = flight(lastSeg.from, spot, i / 14, lastSeg.high); R.draw('sphere', G.M(dot[0], dot[1], dot[2], 0.04, 0.04, 0.04), [1, 0.93, 0.6], { flat: 1, alpha: 0.8 }); }
+        }
+        if (mode === 'reveal') {
           var area = P.area(c);
           R.draw('plane', G.M((area.x0 + area.x1) / 2 - P.WIDTH / 2, 0.007, (area.y0 + area.y1) / 2, area.x1 - area.x0, 1, area.y1 - area.y0), G.colors.yellow, { flat: 1, alpha: 0.42 });
         }
       }
+      want = { p: [0, 8.4, 13.8], t: [0, 0, 0.6] };
+
+      var down2 = clock - goose.fallAt, up2 = clock - goose.winAt;
+      st.geese.forEach(function (at, n) {
+        var o = { x: at[0], z: at[1], lady: n === 1, t: clock + n * 1.3, hop: Math.abs(Math.sin(clock * 4 + n)) * 0.03, flap: 0 };
+        var hit = null;
+        st.segs.forEach(function (sg) { if (sg.by[0] === 'goose' && sg.by[1] === n && t2 >= sg.t0 - 0.25) hit = sg; });
+        if (st.serve && n === 0) {
+          /* racket low, then a tap from below */
+          var u = ease((t2 - st.segs[0].t0 + 0.2) / 0.4);
+          o.head = mix([at[0] + 0.75, 0.5, at[1] - 0.15], [at[0] + 0.25, 1.05, at[1] + 0.7], u);
+          o.hand = mix([at[0] + 0.55, 0.85, at[1] + 0.05], [at[0] + 0.5, 0.95, at[1] + 0.35], u);
+        } else if (hit) {
+          var v = ease((t2 - hit.t0 + 0.2) / 0.35);
+          o.head = mix([at[0] + 0.9, 2.1, at[1] - 0.35], [at[0] + 0.55, 1.7, at[1] + 0.65], v);
+          o.hand = mix([at[0] + 0.55, 1.2, at[1] - 0.05], [at[0] + 0.55, 1.15, at[1] + 0.3], v);
+        }
+        if (down2 >= 0 && down2 < 3) { o.lean = -1.35 * ease(down2 / 0.3); o.x += 0.9 * ease(down2 / 0.35); o.hop = 0.25 * Math.sin(Math.min(1, down2 / 0.35) * Math.PI); o.honk = true; o.head = o.hand = null; }
+        if (up2 >= 0 && up2 < 30) { o.hop = Math.abs(Math.sin(up2 * 9 + n)) * 0.4; o.flap = Math.max(0, Math.sin(up2 * 18)); o.honk = (up2 % 0.7) < 0.35; o.mad = false; o.head = o.hand = null; }
+        G.goose(R, tex, o);
+      });
+      st.you.forEach(function (at, n) {
+        var swung = 0;
+        st.segs.forEach(function (sg) { if (sg.by[0] === 'you' && sg.by[1] === n) { var d = t2 - sg.t0 + 0.15; if (d > 0 && d < 0.45) swung = Math.sin(d / 0.45 * Math.PI); } });
+        G.player(R, tex, { x: at[0], z: at[1], mate: n === 1, swing: swung, hop: swung * 0.2 });
+      });
       S.shuttle = null;
     } else {
       /* a rally: the question rides on the shuttle, and its flight is the time you have */
@@ -339,7 +384,7 @@
     }
     if (fault && mode === 'reveal') { g.mad = !S.answered; g.honk = !S.answered; }
     g.t = clock;
-    G.goose(R, tex, g);
+    if (!call) G.goose(R, tex, g);
     if (showMe || mode === 'intro') {
       var sw = clock - me.swingAt, swing = sw >= 0 && sw < 0.45 ? Math.sin(sw / 0.45 * Math.PI) : 0;
       G.player(R, tex, { x: me.x, z: me.z, swing: swing, hop: swing * 0.45 });
@@ -363,18 +408,23 @@
     G.court(R, P, tex, clock, cheer, netShake, fault ? SCENES[q.scene].x + 0.74 : undefined);
 
     var playing = mode === 'ask' || mode === 'reveal';
-    name(nameMe, showMe && playing ? [me.x, 1.85, me.z] : null);
+    name(nameMe, call ? [S.stage.you[0][0], 1.85, S.stage.you[0][1]] : showMe && playing ? [me.x, 1.85, me.z] : null);
     name(nameGoose, playing && !call ? [g.x, 1.95, g.z] : null);
 
     var k2 = calm ? 1 : 1 - Math.exp(-dt * 5);
     cam.p = mix(cam.p, want.p, k2); cam.t = mix(cam.t, want.t, k2);
     /* keep the court in the part of the screen the card leaves free: above it, or left of it in a wide window */
     var h = canvas.clientHeight || 1, w = canvas.clientWidth || 1, docked = card.offsetLeft > w * 0.3;
-    var free = (top_.hidden ? 0 : top_.offsetTop + top_.offsetHeight) + (card.offsetTop || h);
+    /* a line call also has a close-up of the spot, in its own box just above the card */
+    loupe.hidden = !call;
+    var look = call ? closeUp() : null;
+    if (call) { loupe.style.bottom = (h - card.offsetTop + 8) + 'px'; loupe.style.visibility = look ? '' : 'hidden'; loupe.classList.toggle('server', !!look && look.server); }
+    var free = (top_.hidden ? 0 : top_.offsetTop + top_.offsetHeight) + ((call && !docked ? loupe.offsetTop : card.offsetTop) || h);
     lift = lerp(lift, docked ? 0.04 : Math.max(0, 1 - free / h), k2);
     aside = lerp(aside, docked ? (w - card.offsetLeft) / w : 0, k2);
     var j2 = shake > 0.3 ? (shake - 0.3) * 0.6 : 0;
-    R.render({ p: [cam.p[0] + Math.sin(clock * 90) * j2, cam.p[1] + Math.cos(clock * 77) * j2, cam.p[2]], t: cam.t }, lift, [0.06, 0.08, 0.19], aside);
+    R.render({ p: [cam.p[0] + Math.sin(clock * 90) * j2, cam.p[1] + Math.cos(clock * 77) * j2, cam.p[2]], t: cam.t }, lift, [0.06, 0.08, 0.19], aside,
+      look ? { x: loupe.offsetLeft + 4, y: loupe.offsetTop + 4, w: loupe.offsetWidth - 8, h: loupe.offsetHeight - 8, fov: look.fov, cam: look.cam } : null);
 
     if (S.mode === 'ask') {
       var left = 1 - Math.max(0, clock - S.t0 - S.wait) / S.total, bar = $('bar');
@@ -419,6 +469,7 @@
     wake();
     if (b === mute) { muted = !muted; write('bc_play_mute', muted ? '1' : '0'); muteIcon(); wake(); return; }
     var act = b.getAttribute('data-act');
+    if (act === 'replay') { if (S.stage && clock - S.t0 >= S.wait) { S.replayAt = clock; S.heard = 0; } return; }
     if (act === 'start') start(); else if (act === 'next') next(); else if (act) answer(act === 'yes');
   });
   document.addEventListener('keydown', function (e) {
@@ -431,7 +482,7 @@
 
   if (!R) {
     card.className = 'g-card intro';
-    card.innerHTML = '<h1>Ngỗng Đòi Lông</h1><p>Máy này không vẽ được 3D. Thử trình duyệt khác nhé.<small>This browser cannot draw 3D. Please try another one.</small></p>';
+    card.innerHTML = '<h1>Cầu Khó Đỡ</h1><p>Máy này không vẽ được 3D. Thử trình duyệt khác nhé.</p>';
     mute.hidden = true;
     return;
   }

@@ -30,8 +30,6 @@ body { overflow: hidden; background: #171c33; font-family: Arial, Roboto, sans-s
 .g-card.intro { padding: 18px 18px 16px; max-height: calc(100% - 70px); overflow: auto; }
 .g-card.intro h1 { font-size: 1.9rem; margin: 0; font-weight: 700; }
 .g-card p { margin: 8px 0; font-weight: 700; }
-.g-card p small, .g-q small, .g-chip small, .g-btn small, .g-verdict small, .g-board small { display: block; font-weight: 500; font-size: .74rem; opacity: .68; }
-.g-sub { margin-top: 0 !important; font-size: .85rem; opacity: .65; }
 .g-how { display: flex; justify-content: space-between; font-size: .95rem; font-weight: 700 !important; }
 .g-how .no { color: #c9343a; }
 .g-how .yes { color: #1f7a4d; }
@@ -41,16 +39,17 @@ body { overflow: hidden; background: #171c33; font-family: Arial, Roboto, sans-s
 .g-time i { display: block; height: 100%; background: #1f7a4d; transform-origin: left; }
 .g-time i.low { background: #e5484d; }
 .g-card.waiting .g-btn { opacity: .35; }
-.g-chips { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.g-chip { background: #efe9d8; border-radius: 10px; padding: 3px 10px; font-weight: 700; font-size: .88rem; line-height: 1.15; }
+/* the close-up of a line call: the picture inside is painted by the canvas underneath */
+.g-loupe { position: absolute; left: 10px; right: 10px; max-width: 420px; height: min(160px, 22vh); margin: 0 auto; border: 4px solid #fffdf6; border-radius: 8px; box-shadow: 0 6px 20px rgba(0, 0, 0, .45); }
+.g-loupe[hidden] { display: none; }
+.g-loupe.server .g-replay { display: none; }
+.g-replay { position: absolute; right: 6px; top: 6px; width: 40px; height: 40px; border: 0; border-radius: 50%; background: rgba(0, 0, 0, .55); color: #fff; font-size: 1.3rem; line-height: 1; }
 .g-pic { font-size: 3rem; line-height: 1.15; margin-top: 4px; }
 .g-q { font-size: 1.28rem; font-weight: 700; line-height: 1.2; margin: 7px 0 10px; }
-.g-q small { font-size: .8rem; margin-top: 2px; }
 .g-board { display: inline-flex; align-items: center; gap: 10px; background: #2f6fed; color: #fff; border-radius: 12px; padding: 5px 16px; margin-top: 8px; font-weight: 700; }
 .g-board b { font-size: 2.3rem; line-height: 1; color: #ffd23f; font-variant-numeric: tabular-nums; }
 .g-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .g-btn { min-height: 56px; border-radius: 15px; border: 0; border-bottom: 5px solid rgba(0, 0, 0, .25); color: #fff; font-weight: 700; font-size: 1.25rem; line-height: 1.1; }
-.g-btn small { opacity: .85; }
 .g-btn:active { transform: translateY(2px); border-bottom-width: 3px; }
 .g-btn.no { background: #e5484d; }
 .g-btn.yes { background: #1f9d5c; }
@@ -60,13 +59,12 @@ body { overflow: hidden; background: #171c33; font-family: Arial, Roboto, sans-s
 .g-verdict em { display: block; font-style: normal; font-weight: 700; font-size: 1.35rem; margin-bottom: 4px; }
 .g-card.miss .g-verdict { margin-bottom: 8px; }
 .g-verdict b { display: block; font-size: 1.08rem; line-height: 1.25; }
-.g-verdict small { opacity: .85; font-size: .8rem; }
 .g-stamp { position: absolute; top: -26px; padding: 3px 14px; border: 5px solid; border-radius: 12px; background: #fff; font-size: 2rem; font-weight: 700; opacity: 0; pointer-events: none; }
 .g-stamp.yes { left: 8px; color: #1f7a4d; transform: rotate(-12deg); }
 .g-stamp.no { right: 8px; color: #b73428; transform: rotate(12deg); }
 /* a wide window: the card stands to the right of the court, so it hides nobody */
 @media (min-aspect-ratio: 23/20) and (min-width: 600px) {
-  .g-card { left: auto; width: 340px; margin: 0; right: calc(12px + env(safe-area-inset-right)); }
+  .g-card, .g-loupe { left: auto; width: 340px; margin: 0; right: calc(12px + env(safe-area-inset-right)); }
   .g-toast { right: 364px; }
 }
 @media (max-height: 640px) { .g-pic { font-size: 2rem; } .g-q { font-size: 1.1rem; margin: 4px 0 7px; } .g-btn { min-height: 48px; } }
