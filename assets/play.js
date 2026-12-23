@@ -4,8 +4,8 @@
   var P = window.PLAY, G = window.PLAY3D, app = document.getElementById('app'), canvas = document.getElementById('scene');
   var params = new URLSearchParams(location.search);
   var seed = Number(params.get('seed')) || 0;            /* ?seed=5 repeats a game */
-  var only = params.get('only');                          /* ?only=call|fact|fault|side plays one kind of card */
-  if (['call', 'fact', 'fault', 'side'].indexOf(only) < 0) only = null;
+  var only = params.get('only');                          /* ?only=call|rule|fact|fault|side plays one kind of card */
+  if (['call', 'rule', 'fact', 'fault', 'side'].indexOf(only) < 0) only = null;
   var calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var R = G && G.init(canvas), tex = R && G.scenery(R);
 
@@ -85,15 +85,45 @@
       K(2.3, [0.8, 1.7, -1.2], [0.6, 1.3, -1.5], [0.8, 1.7, -1.2]), K(3.0, [0.8, 2.0, -0.9], [0.6, 1.4, -1.4], [0.2, 0.08, 2.2], 0.7)] },
     clear: { x: 0, z: -2.6, view: [1.6, -1.9, 6.8], hits: [1.2], keys: [
       K(0, [1.0, 1.6, -3.2], [0.6, 1.2, -2.7], [0.3, 3.0, 1.0]), K(1.2, [0.7, 2.35, -2.35], [0.6, 1.5, -2.45], [0.7, 2.35, -2.35], 0.9),
-      K(2.0, [0.7, 2.35, -2.35], [0.6, 1.5, -2.45], [0.7, 2.35, -2.35]), K(3.0, [0.8, 1.4, -1.9], [0.6, 1.1, -2.3], [-0.3, 0.08, 3.0], 1.5)] }
+      K(2.0, [0.7, 2.35, -2.35], [0.6, 1.5, -2.45], [0.7, 2.35, -2.35]), K(3.0, [0.8, 1.4, -1.9], [0.6, 1.1, -2.3], [-0.3, 0.08, 3.0], 1.5)] },
+    serveMiss: { x: -0.4, z: -2.5, view: [0.95, -1.9, 6.2], hits: [], keys: [      /* the racket goes over it, the shuttle drops */
+      K(0, [0.3, 0.6, -2.7], [0.25, 0.9, -2.35], [0.15, 1.0, -1.95]), K(0.8, [0.55, 0.5, -2.85], [0.35, 0.9, -2.45], [0.15, 1.0, -1.95]),
+      K(1.3, [0.1, 1.45, -1.65], [0.2, 1.15, -2.15], [0.15, 0.55, -1.95]), K(1.8, [0.0, 1.55, -1.55], [0.2, 1.2, -2.1], [0.15, 0.08, -1.95]),
+      K(3.0, [0.0, 1.55, -1.55], [0.2, 1.2, -2.1], [0.15, 0.08, -1.95])] },
+    jumpServe: { x: -0.4, z: -2.5, view: [0.95, -1.9, 6.2], hits: [1.25], bar: true, jump: 0.45, keys: [
+      K(0, [0.3, 0.6, -2.7], [0.25, 0.9, -2.35], [0.15, 0.9, -1.95]), K(0.8, [0.5, 0.5, -2.85], [0.3, 0.9, -2.45], [0.15, 0.95, -1.95]),
+      K(1.25, [0.15, 1.02, -1.95], [0.25, 1.35, -2.3], [0.15, 1.02, -1.95]), K(2.0, [0.15, 1.02, -1.95], [0.25, 1.35, -2.3], [0.15, 1.02, -1.95]),
+      K(2.9, [0.0, 1.3, -1.8], [0.25, 1.1, -2.2], [0.9, 0.08, 2.5], 1.3)] },
+    serveCaught: { x: -1.2, z: -2.4, view: [1.2, -0.9, 7.8], hits: [1.2], shakeFrom: 1.2, turn: -3.4, keys: [     /* seen a little from behind, so the net is a net */
+      K(0, [-0.3, 0.7, -2.7], [-0.45, 0.9, -2.3], [-0.6, 0.9, -1.9]), K(0.5, [-0.6, 0.9, -1.95], [-0.5, 1.0, -2.2], [-0.6, 0.9, -1.95]),
+      K(1.2, [-0.6, 1.3, -1.8], [-0.5, 1.1, -2.15], [-0.85, 1.6, 0], 0.45), K(3.5, [-0.6, 1.3, -1.8], [-0.5, 1.1, -2.15], [-0.85, 1.6, 0])] },
+    sling: { x: 0, z: -1.7, view: [1.35, -1.2, 6], hits: [0.9], carry: [0.9, 2.3], keys: [
+      K(0, [0.8, 1.0, -2.2], [0.6, 1.0, -2.0], [0.5, 2.6, 1.8]), K(0.9, [0.8, 1.05, -2.1], [0.6, 1.0, -1.9], [0.8, 1.14, -2.1], 0.5),
+      K(1.4, [0.8, 1.05, -2.1], [0.6, 1.0, -1.9], [0.8, 1.14, -2.1]), K(2.3, [0.8, 1.9, -0.9], [0.6, 1.4, -1.4], [0.8, 1.99, -0.9]),
+      K(3.1, [0.8, 2.0, -0.75], [0.6, 1.45, -1.3], [0.2, 0.08, 2.4], 0.5)] },
+    underNet: { x: 0, z: -1.5, view: [0.7, -0.5, 5.6], hits: [1.2], turn: -2.2, keys: [
+      K(0, [0.9, 1.2, -1.8], [0.6, 1.0, -1.6], [0.5, 2.4, 2.0]), K(1.2, [0.75, 0.45, -0.85], [0.6, 0.75, -1.3], [0.55, 0.45, -0.85], 0.3),
+      K(1.8, [0.75, 0.45, -0.85], [0.6, 0.75, -1.3], [0.55, 0.45, -0.85]), K(2.3, [0.75, 0.65, -0.65], [0.6, 0.85, -1.2], [0.2, 0.36, 0]),
+      K(2.9, [0.75, 0.65, -0.65], [0.6, 0.85, -1.2], [0.2, 0.36, 0]),            /* held under the net, so it is seen */
+      K(3.5, [0.75, 0.65, -0.65], [0.6, 0.85, -1.2], [-0.1, 0.08, 1.6])] },
+    smash: { x: 0, z: -2.0, view: [1.6, -1.0, 6.5], hits: [1.2], keys: [
+      K(0, [1.0, 1.6, -2.6], [0.6, 1.3, -2.1], [0.4, 3.0, 1.2]), K(1.2, [0.75, 2.5, -1.75], [0.6, 1.7, -1.9], [0.75, 2.5, -1.75], 0.6),
+      K(2.0, [0.75, 2.5, -1.75], [0.6, 1.7, -1.9], [0.75, 2.5, -1.75]), K(2.5, [0.75, 1.6, -1.2], [0.65, 1.4, -1.6], [0.3, 0.08, 2.4])] },
+    lowSave: { x: 0, z: -1.8, view: [1.0, -0.8, 6], hits: [1.2], keys: [
+      K(0, [0.9, 1.4, -2.0], [0.6, 1.0, -1.8], [0.4, 2.6, 1.5]), K(1.2, [0.8, 0.2, -1.0], [0.6, 0.65, -1.5], [0.8, 0.2, -1.0], 0.2),
+      K(2.0, [0.8, 0.2, -1.0], [0.6, 0.65, -1.5], [0.8, 0.2, -1.0]), K(3.0, [0.8, 1.6, -0.9], [0.6, 1.1, -1.5], [0.2, 0.08, 3.0], 2.2)] },
+    netShot: { x: 0, z: -0.95, view: [1.3, -0.2, 5.4], hits: [1.2], keys: [
+      K(0, [0.9, 1.5, -1.2], [0.6, 1.1, -1.0], [0.5, 2.4, 1.8]), K(1.2, [0.75, 1.3, -0.4], [0.6, 1.0, -0.75], [0.75, 1.3, -0.4], 0.3),
+      K(2.0, [0.75, 1.3, -0.4], [0.6, 1.0, -0.75], [0.75, 1.3, -0.4]), K(2.9, [0.75, 1.5, -0.35], [0.6, 1.1, -0.7], [0.6, 0.08, 0.7], 0.9)] }
   };
   var LOOP = 3.7;
   function sceneAt(sc, t) {
     var k = sc.keys, i = 0;
     while (i < k.length - 2 && t > k[i + 1].t) i++;
     var a = k[i], b = k[i + 1], u = Math.max(0, Math.min(1, (t - a.t) / (b.t - a.t)));
-    var s = mix(a.s, b.s, u); s[1] += 4 * b.arc * u * (1 - u);
-    return { r: mix(a.r, b.r, ease(u)), h: mix(a.h, b.h, ease(u)), s: s };
+    var r = mix(a.r, b.r, ease(u)), s = mix(a.s, b.s, u); s[1] += 4 * b.arc * u * (1 - u);
+    if (sc.carry && t > sc.carry[0] && t < sc.carry[1]) s = [r[0], r[1] + 0.09, r[2]];      /* stays on the strings */
+    return { r: r, h: mix(a.h, b.h, ease(u)), s: s };
   }
 
   /* ---- the screen on top of the 3d court ---- */
@@ -126,7 +156,7 @@
   function sentence(text) { return '<div class="g-q">' + text + '</div>'; }
   function question(q) {
     if (q.type === 'call') return sentence('Cầu này TRONG sân');     /* serve or rally, singles or doubles: the court shows it */
-    if (q.type === 'fact') return '<div class="g-pic" aria-hidden="true">' + q.pic + '</div>' + sentence(q.q[0]);
+    if (q.type === 'fact' || q.type === 'rule') return '<div class="g-pic" aria-hidden="true">' + q.pic + '</div>' + sentence(q.q[0]);
     if (q.type === 'side') return '<div class="g-board"><span>ĐIỂM CỦA BẠN</span><b>' + q.score + '</b></div>' +
       sentence('Bạn giao cầu từ bên ' + (q.askRight ? 'PHẢI' : 'TRÁI'));
     return sentence(q.serve ? 'Ngỗng giao cầu đúng luật' : 'Ngỗng chơi đúng luật');
@@ -202,7 +232,7 @@
     }
     hud();
     showVerdict(ok, timedOut);
-    if (ok) { var round = S, turn = S.turn; setTimeout(function () { if (S === round && S.turn === turn && S.mode === 'reveal') next(); }, q.type === 'call' ? 1900 : 1500); }
+    if (ok) { var round = S, turn = S.turn; setTimeout(function () { if (S === round && S.turn === turn && S.mode === 'reveal') next(); }, q.type === 'call' ? 1900 : q.type === 'rule' || q.type === 'fault' ? 2400 : 1500); }
   }
   function next() {
     if (S.mode !== 'reveal') return;
@@ -271,8 +301,9 @@
     } else if (fault) {
       var sc = SCENES[q.scene], t = (clock - S.t0) % LOOP, now = sceneAt(sc, t), then = sceneAt(sc, t + 0.03);
       var v = sc.view;                                       /* from the side, so the net and the heights can be judged */
-      want = { p: [sc.x + v[2], v[0] + 0.8, v[1] + v[2] * 0.08], t: [sc.x + 0.3, v[0], v[1]] };
-      g = { x: goose.x = sc.x, z: goose.z = sc.z, hand: now.h, head: now.r, hop: 0, flap: 0 };
+      want = { p: [sc.x + v[2], v[0] + 0.8, v[1] + v[2] * 0.08 + (sc.turn || 0)], t: [sc.x + 0.3, v[0], v[1]] };
+      var hop = sc.jump ? sc.jump * ease((t - 0.8) / 0.45) * (1 - ease((t - 2) / 0.4)) : 0;
+      g = { x: goose.x = sc.x, z: goose.z = sc.z, hand: now.h, head: now.r, hop: hop, flap: 0 };
       var dir = [then.s[0] - now.s[0], then.s[1] - now.s[1], then.s[2] - now.s[2]];
       if (Math.hypot(dir[0], dir[1], dir[2]) < 0.005) dir = [0, -0.4, 1];
       G.shuttle(R, now.s, dir, 1.15); G.shadow(R, now.s[0], now.s[2], 0.14, 0.35);
