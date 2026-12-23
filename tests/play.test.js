@@ -37,12 +37,12 @@ test('a shuttle is either on the middle of a line or clearly to one side of it',
     else assert(near >= 0.2, 'too close to call ' + near.toFixed(3) + ' ' + JSON.stringify(c));
   }
 });
-test('every six cards: two line calls, two facts, one umpire scene, one serve side; never the same kind twice running', () => {
+test('every eight cards: two line calls, two rules, two umpire scenes, one fact, one serve side; never the same kind twice running', () => {
   for (let s = 0; s < 100; s++) {
     const g = P.game(P.random(s)), first = g.next(), cards = [];
     assert.strictEqual(first.type, 'call', 'the first card is a line call');
-    for (let i = 0; i < 60; i++) cards.push(g.next());
-    for (let i = 0; i < 60; i += 6) assert.strictEqual(cards.slice(i, i + 6).map((c) => c.type).sort().join(), 'call,call,fact,fact,fault,side');
+    for (let i = 0; i < 80; i++) cards.push(g.next());
+    for (let i = 0; i < 80; i += 8) assert.strictEqual(cards.slice(i, i + 8).map((c) => c.type).sort().join(), 'call,call,fact,fault,fault,rule,rule,side');
     cards.reduce((prev, c) => { assert.notStrictEqual(c.type, prev); return c.type; }, first.type);
     for (const c of cards) assert(typeof c.yes === 'boolean' && c.why.every(Boolean), JSON.stringify(c));
   }
@@ -53,6 +53,16 @@ test('the same seed repeats a game; facts do not repeat until all are used', () 
   assert.strictEqual(new Set(take(5, P.FACTS.length, 'fact').map((c) => c.id)).size, P.FACTS.length);
   assert.strictEqual(new Set(take(5, P.SCENES.length, 'fault').map((c) => c.scene)).size, P.SCENES.length);
   assert.strictEqual(new Set(P.FACTS.map((f) => f.id)).size, P.FACTS.length);
+});
+test('every rule card is short, names its law, and both answers are common', () => {
+  const ids = P.RULES.concat(P.FACTS).map((c) => c.id);
+  assert.strictEqual(new Set(ids).size, ids.length, 'ids');
+  for (const c of P.RULES) assert(c.law && c.q[0].length <= 48 && c.why[0].length <= 34, c.id + ' ' + c.q[0].length + ' ' + c.why[0].length);
+  for (const c of P.RULES) assert(!/20\d\d/.test(c.q[0] + c.why[0]), 'the latest rules need no year: ' + c.id);
+  const yes = P.RULES.filter((c) => c.yes).length / P.RULES.length;
+  assert(yes > 0.35 && yes < 0.65, 'share of true rules ' + yes.toFixed(2));
+  const take = P.game(P.random(2)), seen = Array.from({ length: P.RULES.length }, () => take.next('rule').id);
+  assert.strictEqual(new Set(seen).size, P.RULES.length, 'no rule repeats until all are used');
 });
 test('serve side: even score on the right, odd on the left', () => {
   const rnd = P.random(11);

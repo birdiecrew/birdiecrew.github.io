@@ -90,6 +90,7 @@
 
   /* ---- every card is one sentence to judge: yes = it is true (swipe right) ---- */
   var F = function (id, yes, pic, vi, en, wvi, wen) { return { id: id, yes: yes, pic: pic, q: [vi, en], why: [wvi, wen] }; };
+  /* trivia */
   P.FACTS = [
     F('feathers', true, '🪶', 'Quả cầu chuẩn có 16 lông', 'A shuttle has 16 feathers', '16 chiếc, cắm vào đế', '16, fixed in the base'),
     F('smash', true, '🚀', 'Có cú đập nhanh hơn 500 km/h', 'A smash has topped 500 km/h', '565 km/h, Rankireddy, 2023', 'Guinness record, 2023'),
@@ -97,23 +98,69 @@
     F('mixed', false, '👫', 'Olympic 1992 đã có đôi nam nữ', 'Mixed doubles was there in 1992', 'Mãi tới 1996 mới có', 'It was added in 1996'),
     F('minh', true, '🇻🇳', 'Tiến Minh từng có huy chương thế giới', 'Nguyễn Tiến Minh has a World medal', 'HCĐ thế giới 2013', 'World bronze, 2013'),
     F('minhgold', false, '🥇', 'Tiến Minh vô địch thế giới 2013', 'Tiến Minh was 2013 World Champion', 'Huy chương đồng', 'He took bronze'),
-    F('netmid', false, '📏', 'Giữa lưới cao bằng hai đầu cột', 'The net is as high in the middle', 'Giữa 1,524 m · cột 1,55 m', 'It sags: 1.524 m vs 1.55 m'),
-    F('net2m', false, '🥅', 'Cột lưới cao 2 mét', 'Net posts are 2 m tall', 'Chỉ 1,55 m', 'Only 1.55 m'),
-    F('wide', true, '↔️', 'Sân đôi rộng hơn sân đơn', 'The doubles court is wider', '6,10 m so với 5,18 m', '6.10 m vs 5.18 m'),
-    F('long', false, '↕️', 'Sân đôi dài hơn sân đơn', 'The doubles court is longer', 'Cùng dài 13,4 m', 'Both are 13.4 m'),
-    F('line', false, '〰️', 'Cầu rơi trúng vạch là ngoài', 'On the line means out', 'Chạm vạch là trong', 'On the line is in'),
-    F('to15', true, '🆕', 'Từ 2027, BWF chơi ván 15 điểm', 'From 2027, BWF games go to 15', 'Áp dụng từ 4/1/2027', 'Starts 4 January 2027'),
-    F('games3', false, '🏆', 'Phải thắng 3 ván mới thắng trận', 'You need 3 games to win a match', 'Thắng 2 trên 3', 'Best of three'),
-    F('rallypoint', false, '🔔', 'Chỉ bên giao cầu mới được điểm', 'Only the server can score', 'Mỗi pha đều tính điểm', 'Every rally scores'),
     F('cork', true, '🍾', 'Đế cầu xịn làm bằng gỗ bần', 'Good shuttles have a cork base', 'Gỗ bần, bọc da mỏng', 'Cork under thin leather'),
     F('goosefeather', true, '😤', 'Lông cầu có thể là lông ngỗng', 'Feathers can come from geese', 'Ngỗng (đang giận) hoặc vịt', 'Goose or duck. The goose knows'),
     F('heavy', false, '⚖️', 'Một quả cầu nặng khoảng 50 g', 'A shuttle weighs about 50 g', 'Chỉ khoảng 5 g', 'Only about 5 g'),
     F('lindan', true, '🐉', 'Lin Dan 2 lần vô địch Olympic', 'Lin Dan won 2 Olympic golds', 'Bắc Kinh 2008, London 2012', 'Beijing 2008, London 2012'),
     F('axelsen', true, '🇩🇰', 'Viktor Axelsen là người Đan Mạch', 'Viktor Axelsen is Danish', 'Đan Mạch', 'From Denmark'),
-    F('racket', false, '🏋️', 'Vợt cầu lông nặng hơn nửa ký', 'A racket weighs over half a kilo', 'Thường chưa tới 100 g', 'Usually under 100 g'),
-    F('jump', false, '🦘', 'Giao cầu được nhảy lên', 'You may jump while serving', 'Chân phải chạm sàn', 'Feet stay on the floor'),
-    F('partner', false, '🤝', 'Đôi được chuyền cầu cho nhau', 'Partners may pass to each other', 'Mỗi bên chỉ đánh 1 lần', 'One hit per side'),
-    F('ownbody', true, '💥', 'Cầu trúng người là mất điểm', 'Shuttle hits you: you lose the rally', 'Trúng người là lỗi', 'It is a fault')
+    F('racket', false, '🏋️', 'Vợt cầu lông nặng hơn nửa ký', 'A racket weighs over half a kilo', 'Thường chưa tới 100 g', 'Usually under 100 g')
+  ];
+
+  /* rules, Vietnamese only. `law` is the number in the BWF Laws of Badminton, so a card can be checked.
+     Only the latest Laws (adopted by the BWF 25 April 2026: games to 15), as shown at
+     worldbadminton.com/rules, read on 23 Dec 2026. No card teaches or mentions an older rule.
+     The court widths and length are in the Laws' diagram, not its text. */
+  var L = function (id, law, yes, pic, vi, why) { return { id: id, law: law, yes: yes, pic: pic, q: [vi], why: [why] }; };
+  P.RULES = [
+    /* serving */
+    L('serve115', '9.1.6', true, '📏', 'Giao cầu: cầu phải thấp hơn 1,15 m', 'Tính từ mặt sân, lúc chạm vợt'),
+    L('servebase', '9.1.5', true, '🎯', 'Giao cầu: vợt phải chạm đế cầu trước', 'Trúng lông trước là lỗi'),
+    L('servespin', '9.1.5', false, '🌀', 'Được tạo xoáy khi thả cầu để giao', 'Thả cầu không được xoáy'),
+    L('servefeet', '9.1.4', false, '🦶', 'Giao cầu được nhấc một chân lên', 'Hai chân phải chạm sân, đứng yên'),
+    L('serveline', '9.1.3', false, '👟', 'Lúc giao cầu được đạp lên vạch', 'Không được chạm vạch ô giao'),
+    L('servemiss', '9.1.8', false, '💨', 'Giao hụt thì được giao lại', 'Giao hụt là lỗi, mất điểm'),
+    L('serveready', '14.2.1', true, '✋', 'Đối thủ chưa sẵn sàng đã giao: đánh lại', 'Không ai được điểm'),
+    L('servecord', '13', true, '🥅', 'Giao cầu chạm mép lưới, rơi đúng ô: được', 'Chạm lưới qua vẫn tính'),
+    L('servestuck', '13.2', false, '🪤', 'Giao cầu mắc trên lưới thì giao lại', 'Lúc giao cầu, đó là lỗi'),
+    L('servepartner', '13.2', false, '🤝', 'Đôi: đồng đội được đỡ giao cầu hộ', 'Đỡ hộ là lỗi'),
+    /* singles and doubles */
+    L('doublesany', '11.2', true, '👥', 'Đôi: sau cú đỡ giao, ai đánh cũng được', 'Không cần thay phiên'),
+    L('doublesswap', '11.1.5', false, '🔀', 'Đôi: ăn điểm lúc đỡ giao thì đổi ô', 'Chỉ đổi khi đang giao mà ăn điểm'),
+    L('doublessecond', '11.3', false, '☝️', 'Đôi: thua pha giao, đồng đội giao tiếp', 'Quyền giao sang bên kia ngay'),
+    L('serveagain', '10.3.1', true, '🔁', 'Người giao ăn điểm thì đổi ô, giao tiếp', 'Phải sang trái, trái sang phải'),
+    L('toss', '6.1', false, '🪙', 'Thắng bốc thăm được chọn cả sân lẫn giao', 'Chỉ được chọn một'),
+    /* faults */
+    L('netshirt', '13.4.1', true, '👕', 'Áo chạm lưới lúc đang đánh là lỗi', 'Người, vợt, áo đều tính'),
+    L('undernet', '13.4.3', true, '🦵', 'Thò chân dưới lưới cản đối thủ là lỗi', 'Cản trở hoặc làm mất tập trung'),
+    L('shout', '13.4.5', true, '📣', 'Cố ý hét để đối thủ đánh hỏng là lỗi', 'Không được làm đối thủ phân tâm'),
+    L('clothes', '13.3.4', false, '🧢', 'Cầu chỉ chạm áo thì không sao', 'Chạm người hay áo đều là lỗi'),
+    L('ceiling', '13.3.3', true, '🏠', 'Cầu chạm trần nhà là lỗi', 'Trừ khi sân có quy định riêng'),
+    L('frame', '13.3.7', false, '🖼️', 'Đánh trúng khung vợt là lỗi', 'Khung hay cước đều được'),
+    L('sling', '13.3.6', false, '🥄', 'Được giữ cầu trên vợt rồi hất đi', 'Giữ rồi hất là lỗi'),
+    L('partner', '13.3.8', false, '🙌', 'Đôi được chuyền cầu cho nhau', 'Mỗi bên chỉ đánh một lần'),
+    L('ownbody', '13.3.4', true, '💥', 'Cầu trúng người là mất điểm', 'Trúng người là lỗi'),
+    /* lets and lines */
+    L('broken', '14.2.4', true, '🧩', 'Cầu rời đế giữa pha: đánh lại', 'Không ai được điểm'),
+    L('stuck', '14.2.3', true, '🕸️', 'Giữa pha, cầu qua rồi mắc lưới: đánh lại', 'Trừ quả giao cầu'),
+    L('stray', '14.2.7', true, '🛸', 'Cầu sân bên bay vào giữa pha: đánh lại', 'Tình huống bất ngờ: không tính'),
+    L('line', '13.3.1', false, '〰️', 'Cầu rơi trúng vạch là ngoài', 'Chạm vạch là trong'),
+    /* match */
+    L('rallypoint', '7.3', false, '🔔', 'Chỉ bên giao cầu mới được điểm', 'Pha nào cũng tính điểm'),
+    L('games3', '7.1', false, '🏆', 'Phải thắng 3 ván mới thắng trận', 'Thắng 2 trên 3'),
+    L('winnerserves', '7.6', true, '🥇', 'Bên thắng ván trước được giao trước', 'Áp dụng cho ván kế tiếp'),
+    L('to15', '7.2', true, '🏸', 'Mỗi ván chơi tới 15 điểm', 'Thắng 2 ván là thắng trận'),
+    L('deuce15', '7.4', true, '⚔️', '14 đều thì phải hơn 2 điểm mới thắng', 'Ví dụ 16–14 mới xong ván'),
+    L('cap21', '7.5', true, '🔢', 'Một ván tối đa chỉ tới 21 điểm', '20 đều: ai được 21 thì thắng'),
+    L('break8', '16.2.1', true, '🥤', 'Được nghỉ giữa ván khi có bên đạt 8 điểm', 'Không quá 60 giây'),
+    L('ends8', '8.1.3', true, '🔄', 'Ván 3 đổi sân khi có bên được 8 điểm', 'Hết ván 1 và 2 cũng đổi sân'),
+    L('break120', '16.2.2', false, '⏳', 'Giữa hai ván được nghỉ 5 phút', 'Tối đa 120 giây'),
+    L('rest', '16.4.1', false, '🥵', 'Mệt quá thì được dừng trận để thở', 'Không được câu giờ lấy sức'),
+    L('coach', '16.5.1', false, '🗣️', 'Giữa pha cầu, HLV được chỉ đạo', 'Chỉ khi cầu ngoài cuộc'),
+    /* court and net */
+    L('netmid', '1', false, '📐', 'Giữa lưới cao bằng hai đầu cột', 'Giữa 1,524 m · cột 1,55 m'),
+    L('net2m', '1', false, '🗼', 'Cột lưới cao 2 mét', 'Chỉ 1,55 m'),
+    L('wide', '1', true, '↔️', 'Sân đôi rộng hơn sân đơn', '6,10 m so với 5,18 m'),
+    L('long', '1', false, '↕️', 'Sân đôi dài hơn sân đơn', 'Cùng dài 13,4 m')
   ];
 
   /* umpire cards: the goose acts it out; the sentence is "the goose played by the rules" */
@@ -127,7 +174,15 @@
     U('netCord', false, 'Chạm lưới qua vẫn tính', 'A net cord that goes over plays on', true),
     U('bodyHit', true, 'Cầu trúng người là lỗi', 'The shuttle may not touch you'),
     U('doubleHit', true, 'Đánh 2 lần liên tiếp là lỗi', 'Two hits in a row is a fault'),
-    U('clear', false, 'Cú đánh sạch sẽ', 'A clean shot')
+    U('clear', false, 'Cú đánh sạch sẽ', 'A clean shot'),
+    U('serveMiss', true, 'Giao hụt là lỗi', 'Missing the serve is a fault', true),
+    U('jumpServe', true, 'Giao cầu không được nhảy', 'Feet stay on the floor', true),
+    U('serveCaught', true, 'Giao cầu mắc lưới là lỗi', 'A serve stuck on the net is a fault', true),
+    U('sling', true, 'Giữ cầu trên vợt rồi hất là lỗi', 'No slinging'),
+    U('underNet', true, 'Cầu phải bay qua trên lưới', 'It must pass over the net'),
+    U('smash', false, 'Đập cầu chuẩn', 'A clean smash'),
+    U('lowSave', false, 'Cầu chưa chạm sàn thì còn cứu được', 'Still in play until it lands'),
+    U('netShot', false, 'Bỏ nhỏ qua lưới: hợp lệ', 'A clean net shot')
   ];
 
   /* which box to serve from: even score on the right, odd on the left */
@@ -137,8 +192,8 @@
       why: even ? ['Điểm chẵn: giao bên phải', 'Even score: right court'] : ['Điểm lẻ: giao bên trái', 'Odd score: left court'] };
   };
 
-  /* an endless game: each call to next() gives a card. Every six cards hold two line calls, two facts,
-     one umpire scene and one serve-side card; nothing repeats until its bag is empty. */
+  /* an endless game: each call to next() gives a card. Every eight cards hold two line calls, two rules,
+     two umpire scenes, one fact and one serve-side card; nothing repeats until its bag is empty. */
   P.game = function (rnd) {
     var bags = {}, queue = ['call'], last = '';
     function draw(name, source) {
@@ -146,13 +201,13 @@
       return bags[name].pop();
     }
     function refill() {
-      var six = ['call', 'call', 'fact', 'fact', 'fault', 'side'];
+      var eight = ['call', 'call', 'rule', 'rule', 'fault', 'fault', 'fact', 'side'];
       for (var tries = 0; tries < 30; tries++) {
-        shuffle(six, rnd);
-        var prev = last, ok = six.every(function (t) { var fine = t !== prev; prev = t; return fine; });
+        shuffle(eight, rnd);
+        var prev = last, ok = eight.every(function (t) { var fine = t !== prev; prev = t; return fine; });
         if (ok) break;
       }
-      queue = six.slice();
+      queue = eight.slice();
     }
     return {
       next: function (only) {
@@ -164,7 +219,10 @@
           var kind = draw('kinds', P.KINDS_IN.concat(P.KINDS_OUT)), c = P.card(kind, rnd);
           return { type: 'call', court: c, yes: c.in, why: P.why(c) };
         }
-        if (type === 'fact') { var f = draw('facts', P.FACTS); return { type: 'fact', id: f.id, pic: f.pic, q: f.q, yes: f.yes, why: f.why }; }
+        if (type === 'fact' || type === 'rule') {
+          var f = draw(type, type === 'fact' ? P.FACTS : P.RULES);
+          return { type: type, id: f.id, pic: f.pic, q: f.q, yes: f.yes, why: f.why };
+        }
         if (type === 'fault') { var u = draw('scenes', P.SCENES); return { type: 'fault', scene: u.id, serve: u.serve, yes: !u.fault, why: u.why }; }
         return P.sideCard(rnd);
       }
