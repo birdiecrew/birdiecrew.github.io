@@ -1,4 +1,4 @@
-/* Goose Rally drawing: a small WebGL engine and the things on the court. No libraries, no image files.
+/* Cầu Khó Đỡ drawing: a small WebGL engine and the things on the court. No libraries, no image files.
    World in metres: y is up, the net is at z = 0, the player's half is z > 0, the goose's half z < 0. */
 (function () {
   var G = {};
@@ -340,10 +340,12 @@
 
   var WHITE = [1, 1, 1];
   /* the hall and the court. P is the card geometry, so the lines drawn are the lines judged */
-  G.court = function (R, P, tex, t, cheer, netShake, netEnd) {
+  /* mood: { mat, edge, wall } colours for the goose's level, and party (0 to 1) for the disco lights */
+  G.court = function (R, P, tex, t, cheer, netShake, netEnd, mood) {
+    var wallTint = mood.wall;
     R.draw('plane', M(0, -0.02, 0, 18, 1, 24), WHITE, { tex: tex.floor, receive: 1 });
-    R.draw('plane', M(0, -0.008, 0, 7.1, 1, 14.4), C.mat2, { tex: tex.mat, receive: 1 });
-    R.draw('plane', M(0, -0.004, 0, P.WIDTH, 1, P.DEPTH * 2), C.mat, { tex: tex.mat, receive: 1 });
+    R.draw('plane', M(0, -0.008, 0, 7.1, 1, 14.4), mood.edge, { tex: tex.mat, receive: 1 });
+    R.draw('plane', M(0, -0.004, 0, P.WIDTH, 1, P.DEPTH * 2), mood.mat, { tex: tex.mat, receive: 1 });
     var L = P.LINE, hw = P.WIDTH / 2, lay = function (x0, x1, z0, z1) { R.draw('plane', M((x0 + x1) / 2, 0.004, (z0 + z1) / 2, x1 - x0, 1, z1 - z0), C.line, { flat: 1, receive: 1 }); };
     [-hw, -hw + P.ALLEY, hw - P.ALLEY - L, hw - L].forEach(function (x) { lay(x, x + L, -P.DEPTH, P.DEPTH); });
     [-1, 1].forEach(function (s) {
@@ -362,9 +364,19 @@
     });
 
     /* the walls, the banners, the bunting and the lamps */
-    R.draw('wall', M(0, 3.1, -10.6, 20, 7.4, 1), WHITE, { tex: tex.wall, flat: 1 });
-    R.draw('wall', M(-8.9, 3.1, 0, 24, 7.4, 1, Math.PI / 2), WHITE, { tex: tex.wall, flat: 1 });
-    R.draw('wall', M(8.9, 3.1, 0, 24, 7.4, 1, -Math.PI / 2), WHITE, { tex: tex.wall, flat: 1 });
+    R.draw('wall', M(0, 3.1, -10.6, 20, 7.4, 1), wallTint, { tex: tex.wall, flat: 1 });
+    R.draw('wall', M(-8.9, 3.1, 0, 24, 7.4, 1, Math.PI / 2), wallTint, { tex: tex.wall, flat: 1 });
+    R.draw('wall', M(8.9, 3.1, 0, 24, 7.4, 1, -Math.PI / 2), wallTint, { tex: tex.wall, flat: 1 });
+    /* on fire: coloured beams sweep the hall and cameras flash in the stand */
+    if (mood.party) {
+      var lamps = ['#ff3d8b', '#4cc9f0', '#ffd23f', '#7ae582'];
+      [-5.4, -1.8, 1.8, 5.4].forEach(function (x, k) {
+        var sweep = Math.sin(t * 2.4 + k * 1.9) * 2.6, tint = hex(lamps[(k + Math.floor(t * 3)) % 4]);
+        R.draw('flare', between([x, 5.1, -10.2], [x * 0.5 + sweep, 0, -5 + Math.cos(t * 1.7 + k) * 2.5], 0.16), tint, { flat: 1, add: 1, alpha: 0.13 * mood.party });
+      });
+      for (var f = 0; f < 6; f++) if ((t * 7 + f * 3.7) % 5 < 0.35)
+        R.draw('wall', M((f - 2.5) * 1.45 + Math.sin(f * 9) * 0.4, 0.9 + (f % 2) * 0.6, -7.8, 0.7, 0.7, 1), WHITE, { tex: tex.glow, flat: 1, add: 1, alpha: mood.party });
+    }
     R.draw('wall', M(0, 2.85, -10.5, 7.6, 0.95, 1), WHITE, { tex: tex.banner, flat: 1 });
     R.draw('wall', M(-8.8, 2.4, -1.6, 7, 0.875, 1, Math.PI / 2), WHITE, { tex: tex.banner, flat: 1 });
     var pennant = [C.red, C.yellow, hex('#4cc9f0'), hex('#7ae582'), hex('#ff5d8f')];
@@ -464,6 +476,20 @@
       else R.draw('box', M(ex, ey + 0.085, ez + 0.03, 0.13, 0.032, 0.035, 0, 0, s * (o.mad === false ? -0.15 : 0.42) + lean), C.black);
     });
     R.ink = 0.016;
+    if (o.cape) R.draw('cone', between(at(0, 0.3 + Math.sin(t * 7) * 0.06, -0.85), at(0, 1.08, 0.08), 0.5, 0.07), C.red);
+    if (o.crown) {
+      var cy = hy + 0.2, gold = C.frame;
+      R.draw('tube', M(hx, cy + 0.03, hz - 0.03, 0.12, 0.08, 0.12), gold);
+      [0, 1, 2, 3, 4].forEach(function (k) { var a = k * Math.PI * 0.4 + 0.3; R.draw('cone', M(hx + Math.cos(a) * 0.095, cy + 0.12, hz - 0.03 + Math.sin(a) * 0.095, 0.04, 0.11, 0.04), gold); });
+      R.draw('sphere', M(hx, cy + 0.04, hz + 0.09, 0.03, 0.03, 0.02), C.red, { flat: 1 });
+    }
+    if (o.shades) {
+      [-1, 1].forEach(function (s) {
+        R.draw('box', M(hx + s * 0.095, hy + 0.035, hz + 0.232, 0.15, 0.085, 0.025, s * 0.25), C.black, { flat: 1 });
+        R.draw('box', M(hx + s * 0.11, hy + 0.055, hz + 0.248, 0.05, 0.014, 0.008, s * 0.25, 0, -0.4), C.white, { flat: 1 });
+      });
+      R.draw('box', M(hx, hy + 0.06, hz + 0.245, 0.07, 0.018, 0.015), C.black, { flat: 1 });
+    }
     /* left wing flaps, right wing holds the racket */
     var flap = o.flap || 0;
     [0, 1, 2].forEach(function (k) {
@@ -498,8 +524,10 @@
     R.draw('sphere', M(x, y + 1.39, z + 0.03, 0.245, 0.215, 0.245), C.hair);
     [-1, 1].forEach(function (k) { R.draw('sphere', M(x + k * 0.235, y + 1.32, z, 0.045, 0.065, 0.04), C.skin); });
     R.draw('ring', M(x, y + 1.41, z + 0.03, 0.245, 0.245, 0.28, 0, Math.PI / 2), o.mate ? C.yellow : C.red);
-    R.draw('tube', between([x - 0.2, y + 1.02, z], [x - 0.45, y + 0.8 + s * 0.3, z - 0.15], 0.055), shirt);
-    R.draw('sphere', M(x - 0.46, y + 0.79 + s * 0.3, z - 0.16, 0.07, 0.07, 0.07), C.skin);
+    /* the free hand, or raised high: "wait!" */
+    var free = o.wave ? [x - 0.42, y + 1.82, z - 0.05] : [x - 0.45, y + 0.8 + s * 0.3, z - 0.15];
+    R.draw('tube', between([x - 0.2, y + 1.02, z], free, 0.055), o.wave ? C.skin : shirt);
+    R.draw('sphere', M(free[0], free[1], free[2], o.wave ? 0.11 : 0.07, o.wave ? 0.13 : 0.07, 0.07), C.skin);
     var hand = [x + 0.4 - s * 0.25, y + 0.85 + s * 0.55, z - 0.1 - s * 0.35];
     R.draw('tube', between([x + 0.2, y + 1.02, z], hand, 0.06), shirt);
     R.draw('sphere', M(hand[0], hand[1], hand[2], 0.07, 0.07, 0.07), C.skin);
