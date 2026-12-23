@@ -2,6 +2,8 @@
 body { overflow: hidden; background: #171c33; }
 #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 .g-play { position: fixed; inset: 0; touch-action: none; user-select: none; -webkit-user-select: none; color: #1d1d22; }
+.g-shade { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(120% 90% at 50% 40%, transparent 55%, rgba(8, 10, 30, .55) 100%),
+  linear-gradient(rgba(8, 10, 30, .45), transparent 18%); }
 .g-top { position: absolute; top: calc(10px + env(safe-area-inset-top)); left: 14px; right: 14px; display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none; color: #fff; }
 .g-top[hidden], .g-tag[hidden], .g-name[hidden] { display: none; }
 .g-lives { display: flex; gap: 4px; font-size: 1.5rem; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .5)); }
