@@ -58,13 +58,16 @@ assets/core.js        the rules: credits, cap, make-ups, timetable, fees
 assets/store.js       save file, working copy, cards, links, report
 assets/sample.js      the made-up sample class
 assets/admin*.js, student*.js, ui.js, *.css   screens and texts (Vietnamese and English)
-play/index.html       "Cầu Khó Đỡ", a 3D swipe quiz game; not linked from the other pages (assets/play*.js, play.css)
+play/index.html       "Cầu Khó Đỡ", a 3D game, not linked from the other pages (assets/play*.js, play.css): one match against a goose with you as the umpire.
+                      Every question is acted out on court; call it OK, fault, out or replay. The calls follow the latest BWF Laws of Badminton,
+                      and each acted moment carries its Law number in assets/play-core.js
+board/                the weekly leaderboard: a small Google script and how to set it up (optional; off until its address is in assets/play-board.js)
 tests/                node tests, browser tests, the runner
 ```
 
 ## Security in one paragraph
 
-A policy in each page blocks every network call (`connect-src 'none'`), inline scripts and outside files. The pages are marked noindex with no referrer. The only thing that leaves is a link the coach sends herself, and the only outside page the code opens is Zalo. Student data is never committed to this public repo.
+A policy in the card and coach pages blocks every network call (`connect-src 'none'`); the game page may reach only a Google script, for its leaderboard. Each policy also blocks inline scripts and outside files. The pages are marked noindex with no referrer. The only things that leave are a link the coach sends herself and, if a player joins the game's leaderboard, a made-up nickname and a score; and the only outside page the code opens is Zalo. Student data is never committed to this public repo.
 
 ## Known limits (need a real phone)
 

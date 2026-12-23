@@ -1,4 +1,4 @@
-/* Goose Rally: the answers must be right, and every card must be readable. Run: node tests/play.test.js */
+/* Cầu Khó Đỡ: the calls must be right, and every moment must be playable. Run: node tests/play.test.js */
 const assert = require('assert'), fs = require('fs'), path = require('path');
 const P = require('../assets/play-core.js');
 let p = 0, f = 0;
@@ -37,50 +37,67 @@ test('a shuttle is either on the middle of a line or clearly to one side of it',
     else assert(near >= 0.2, 'too close to call ' + near.toFixed(3) + ' ' + JSON.stringify(c));
   }
 });
-test('every eight cards: two line calls, two rules, two umpire scenes, one fact, one serve side; never the same kind twice running', () => {
+const V = require('../assets/play-scenes.js');
+const deal = (seed, n, serving, only) => { const g = P.game(P.random(seed)); return Array.from({ length: n }, (_, i) => g.next(serving, i % 15, only)); };
+test('every ten cards: three line calls, three faults, two replays, a fair shot and your serve; never the same sort twice running', () => {
   for (let s = 0; s < 100; s++) {
-    const g = P.game(P.random(s)), first = g.next(), cards = [];
-    assert.strictEqual(first.type, 'call', 'the first card is a line call');
-    for (let i = 0; i < 80; i++) cards.push(g.next());
-    for (let i = 0; i < 80; i += 8) assert.strictEqual(cards.slice(i, i + 8).map((c) => c.type).sort().join(), 'call,call,fact,fault,fault,rule,rule,side');
-    cards.reduce((prev, c) => { assert.notStrictEqual(c.type, prev); return c.type; }, first.type);
-    for (const c of cards) assert(typeof c.yes === 'boolean' && c.why.every(Boolean), JSON.stringify(c));
+    const cards = deal(s, 81, true), first = cards.shift();
+    assert.strictEqual(first.type, 'line', 'the first card is a line call');
+    const sort = (c) => c.type === 'scene' ? c.call : c.type;
+    for (let i = 0; i < 80; i += 10) assert.strictEqual(cards.slice(i, i + 10).map(sort).sort().join(), 'fault,fault,fault,let,let,line,line,line,ok,side');
+    cards.reduce((prev, c) => { assert.notStrictEqual(sort(c), prev); return sort(c); }, sort(first));
+    for (const c of cards) assert(c.type === 'side' || (P.CALLS.includes(c.call) && c.why), JSON.stringify(c));
+    for (const c of cards) if (c.type === 'line') assert.strictEqual(c.call, c.court.in ? 'ok' : 'out');
   }
 });
-test('the same seed repeats a game; facts do not repeat until all are used', () => {
-  const take = (s, n, only) => { const g = P.game(P.random(s)); return Array.from({ length: n }, () => g.next(only)); };
-  assert.deepStrictEqual(take(3, 40), take(3, 40));
-  assert.strictEqual(new Set(take(5, P.FACTS.length, 'fact').map((c) => c.id)).size, P.FACTS.length);
-  assert.strictEqual(new Set(take(5, P.SCENES.length, 'fault').map((c) => c.scene)).size, P.SCENES.length);
-  assert.strictEqual(new Set(P.FACTS.map((f) => f.id)).size, P.FACTS.length);
+test('the serve card only comes while you are serving', () => {
+  for (let s = 0; s < 50; s++) assert(deal(s, 40, false).every((c) => c.type !== 'side'));
 });
-test('every rule card is short, names its law, and both answers are common', () => {
-  const ids = P.RULES.concat(P.FACTS).map((c) => c.id);
-  assert.strictEqual(new Set(ids).size, ids.length, 'ids');
-  for (const c of P.RULES) assert(c.law && c.q[0].length <= 48 && c.why[0].length <= 34, c.id + ' ' + c.q[0].length + ' ' + c.why[0].length);
-  for (const c of P.RULES) assert(!/20\d\d/.test(c.q[0] + c.why[0]), 'the latest rules need no year: ' + c.id);
-  const yes = P.RULES.filter((c) => c.yes).length / P.RULES.length;
-  assert(yes > 0.35 && yes < 0.65, 'share of true rules ' + yes.toFixed(2));
-  const take = P.game(P.random(2)), seen = Array.from({ length: P.RULES.length }, () => take.next('rule').id);
-  assert.strictEqual(new Set(seen).size, P.RULES.length, 'no rule repeats until all are used');
+test('the same seed repeats a match; no moment repeats until all of its sort are seen', () => {
+  assert.deepStrictEqual(deal(3, 40, true), deal(3, 40, true));
+  for (const call of ['fault', 'ok', 'let']) {
+    const n = P.SCENES.filter((u) => u.call === call).length;
+    assert.strictEqual(new Set(deal(5, n, true, call).map((c) => c.scene)).size, n, call);
+  }
+  assert.deepStrictEqual(deal(1, 3, true, 'ceiling').map((c) => c.scene), ['ceiling', 'ceiling', 'ceiling']);
 });
-test('serve side: even score on the right, odd on the left', () => {
-  const rnd = P.random(11);
-  for (let i = 0; i < 500; i++) { const c = P.sideCard(rnd); assert.strictEqual(c.yes, (c.score % 2 === 0) === c.askRight); }
+test('every acted moment names its law, explains itself in one short line, and has an animation to match', () => {
+  assert.deepStrictEqual(P.SCENES.map((u) => u.id).sort(), Object.keys(V.SCENES).sort());
+  for (const u of P.SCENES) {
+    assert(P.CALLS.includes(u.call) && u.call !== 'out' && /^\d+(\.\d+)*$/.test(u.law), u.id);
+    assert(u.why.length <= 42 && !/20\d\d/.test(u.why), u.id + ' ' + u.why.length);
+    const sc = V.SCENES[u.id];
+    assert(sc.keys.every((k, i) => !i || k.t > sc.keys[i - 1].t), 'keys in order: ' + u.id);
+    assert(sc.wait > 0 && sc.wait < V.LOOP, u.id);
+    assert(sc.hits.every((t) => t < sc.wait), 'every hit is seen before the call opens: ' + u.id);
+    for (const t of [0, 1, sc.wait, V.LOOP]) assert(V.sceneAt(sc, t).s.every(Number.isFinite), u.id);
+  }
+  for (const call of ['fault', 'ok', 'let']) assert(P.SCENES.filter((u) => u.call === call).length >= 4, call);
 });
-test('every umpire scene has an animation, and there are both faults and fair shots', () => {
-  const js = fs.readFileSync(path.join(__dirname, '..', 'assets/play.js'), 'utf8');
-  for (const u of P.SCENES) assert(new RegExp('\\b' + u.id + ': \\{ x:').test(js), u.id);
-  assert(P.SCENES.some((u) => u.fault) && P.SCENES.some((u) => !u.fault));
-  const g = P.game(P.random(1));                              /* the sentence is "the goose played by the rules" */
-  for (let i = 0; i < P.SCENES.length; i++) { const c = g.next('fault'); assert.strictEqual(c.yes, !P.SCENES.find((u) => u.id === c.scene).fault, c.scene); }
+test('the match: first to 15, two clear from 14-all, and 21 ends it', () => {
+  assert.strictEqual(P.winner(14, 3), null);
+  assert.strictEqual(P.winner(15, 13), 'you');
+  assert.strictEqual(P.winner(13, 15), 'goose');
+  assert.strictEqual(P.winner(15, 14), null);
+  assert.strictEqual(P.winner(14, 16), 'goose');
+  assert.strictEqual(P.winner(20, 20), null);
+  assert.strictEqual(P.winner(21, 20), 'you');
+  assert.strictEqual(P.winner(20, 21), 'goose');
+});
+test('a right call is your point and a wrong one the goose\'s; a replay or your own serve can cost nobody', () => {
+  assert.strictEqual(P.point({ type: 'scene', call: 'fault' }, true), 'you');
+  assert.strictEqual(P.point({ type: 'line', call: 'out' }, false), 'goose');
+  assert.strictEqual(P.point({ type: 'scene', call: 'let' }, true), null);
+  assert.strictEqual(P.point({ type: 'scene', call: 'let' }, false), 'goose');
+  assert.strictEqual(P.point({ type: 'side', call: 'left' }, true), null);
+  assert.strictEqual(P.point({ type: 'side', call: 'left' }, false), null);
 });
 test('points grow with the streak and a quick answer; the time to answer shrinks but stays readable', () => {
   assert.strictEqual(P.points(1, 0), 100);
   assert.strictEqual(P.points(1, 1), 150);
   assert.strictEqual(P.points(4, 0), 200);
   assert.strictEqual(P.points(99, 0), 400);
-  assert(P.seconds('fact', 0) > P.seconds('fact', 10) && P.seconds('fact', 999) === 4.5 && P.seconds('call', 999) === 4);
+  assert(P.seconds('scene', 0) > P.seconds('scene', 10) && P.seconds('scene', 999) === 5.5 && P.seconds('line', 999) === 5);
 });
 test('a line call is played out so it can be read without words: one or two a side, serves go diagonally from below, rallies go back and forth', () => {
   const r = P.random(21);
@@ -100,9 +117,102 @@ test('a line call is played out so it can be read without words: one or two a si
     } else assert(st.segs.length === 3 && st.segs[0].t0 === 0, 'a rally has exchanges first');
   }
 });
-test('the game page sends nothing anywhere', () => {
-  const read = (x) => fs.readFileSync(path.join(__dirname, '..', x), 'utf8');
-  assert(/connect-src 'none'/.test(read('play/index.html')) && /name="robots" content="noindex"/.test(read('play/index.html')));
-  assert(!/fetch\(|XMLHttpRequest|WebSocket|sendBeacon/.test(read('assets/play.js') + read('assets/play-core.js') + read('assets/play3d.js')));
+test('the board week runs Monday to Sunday in Vietnam', () => {
+  const week = (iso) => P.week(new Date(iso)).seed;
+  assert.strictEqual(week('2026-12-23T12:00:00+07:00'), 202652);
+  assert.strictEqual(week('2026-12-27T23:59:00+07:00'), 202652);
+  assert.strictEqual(week('2026-12-28T00:01:00+07:00'), 202653);
+  assert.strictEqual(week('2027-01-03T12:00:00+07:00'), 202653, 'the first days of January belong to the old year');
+  assert.strictEqual(week('2027-01-04T12:00:00+07:00'), 202701);
 });
-console.log('play: ' + p + ' passed' + (f ? ', ' + f + ' FAILED' : ''));
+test('the goose levels up every five right calls, four looks in all; a score to share says who won', () => {
+  assert.deepStrictEqual([0, 4, 5, 10, 15, 99].map(P.level), [1, 1, 2, 3, 4, 4]);
+  assert(/Tuần 52 \(trận 2\)\nThắng Ngỗng 15–9 · 2450 điểm\n.*birdiecrew\.github\.io\/play/.test(P.brag({ you: 15, goose: 9, score: 2450, week: 52, tries: 2 })));
+  assert(/Thua Ngỗng 3–15/.test(P.brag({ you: 3, goose: 15, score: 300, week: 52, tries: 1 })));
+});
+test('the music is a whole number of bars of real notes, faster when on fire', () => {
+  const A = require('../assets/play-sound.js');
+  assert(A.SONG.lead.length === A.SONG.bass.length * 8 && A.SONG.lead.every((n) => n === 0 || (n > 40 && n < 96)));
+  assert.strictEqual(A.freq(69), 440);
+  assert(A.bpm('menu') < A.bpm('play', 1) && A.bpm('play', 1) < A.bpm('play', 4) && A.bpm('play', 4) < A.bpm('fever'));
+});
+const read = (x) => fs.readFileSync(path.join(__dirname, '..', x), 'utf8');
+test('only the leaderboard uses the network, and the page may reach nothing but a Google script', () => {
+  const page = read('play/index.html');
+  assert.strictEqual(page.match(/connect-src ([^;"]*)/)[1], 'https://script.google.com/macros/ https://script.googleusercontent.com/macros/');
+  assert(/default-src 'none'/.test(page) && /name="robots" content="noindex"/.test(page));
+  assert(!/fetch\b|XMLHttpRequest|WebSocket|sendBeacon/.test(read('assets/play.js') + read('assets/play-core.js') + read('assets/play-scenes.js') + read('assets/play3d.js') + read('assets/play-sound.js')));
+  assert(!/XMLHttpRequest|WebSocket|sendBeacon/.test(read('assets/play-board.js')));
+  const B = require('../assets/play-board.js');
+  assert(B.url === '' || /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(B.url), 'the board address is a Google script');
+});
+
+/* the Google script, run here with its property store as a plain map */
+function script(now) {
+  const props = new Map();
+  let locked = 0;
+  const box = {
+    PropertiesService: { getScriptProperties: () => ({ getProperties: () => Object.fromEntries(props), getProperty: (k) => (props.has(k) ? props.get(k) : null),
+      setProperty: (k, v) => props.set(k, v), deleteProperty: (k) => props.delete(k) }) },
+    LockService: { getScriptLock: () => ({ waitLock: () => locked++, releaseLock: () => locked-- }) },
+    ContentService: { MimeType: { JSON: 'json' }, createTextOutput: (t) => ({ setMimeType: () => t }) },
+    Date: class extends Date { constructor(...a) { super(...(a.length ? a : [now])); } }
+  };
+  Object.assign(box.Date, { UTC: Date.UTC });
+  require('vm').createContext(box);
+  require('vm').runInContext(read('board/leaderboard.gs'), box);
+  return { box, props, locks: () => locked,
+    post: (d) => JSON.parse(box.doPost({ postData: { contents: typeof d === 'string' ? d : JSON.stringify(d) } })),
+    get: (week, id) => JSON.parse(box.doGet({ parameter: { week: String(week), id } })) };
+}
+const NOW = '2026-12-24T20:00:00+07:00';
+const entry = (o) => Object.assign({ week: 202652, id: 'p0123456789abcdef', name: 'Vịt Đập Cầu', score: 600, hits: 4, tries: 1 }, o);
+
+test('the board and the script agree on the names, the week and the best possible score', () => {
+  const B = require('../assets/play-board.js'), s = script(NOW);
+  assert.deepStrictEqual([Array.from(s.box.FIRST), Array.from(s.box.LAST)], [B.FIRST, B.LAST]);
+  for (const t of [NOW, '2026-12-28T00:01:00+07:00', '2027-01-03T12:00:00+07:00', '2027-01-04T12:00:00+07:00'])
+    assert.strictEqual(s.box.weekOf(new Date(t)), P.week(new Date(t)).seed);
+  let best = 0;
+  for (let n = 1; n <= 40; n++) { best += P.points(n, 1); assert.strictEqual(s.box.maxScore(n), best); }
+  assert(/^p[0-9a-f]{16}$/.test(B.newId()) && B.newId() !== B.newId());
+});
+test('the script keeps one entry a phone a week, its best, and ranks them without giving ids away', () => {
+  const s = script(NOW), other = 'pfedcba9876543210';
+  assert.deepStrictEqual(s.get(202652, '').rows, []);
+  assert.strictEqual(s.post(entry()).me.rank, 1);
+  const two = s.post(entry({ id: other, name: 'Mèo Ngủ Gật', score: 900, hits: 6 }));
+  assert.deepStrictEqual([two.total, two.me.rank, two.rows.map((r) => r.score)], [2, 1, [900, 600]]);
+  s.post(entry({ score: 1350, hits: 8, tries: 2 }));
+  const down = s.post(entry({ score: 100, hits: 1, tries: 3 }));
+  assert.deepStrictEqual([down.total, down.me.rank, down.me.score, s.props.size, JSON.parse(s.props.get('202652:p0123456789abcdef'))[3]], [2, 1, 1350, 2, 3]);
+  assert(!JSON.stringify(s.get(202652, other)).includes('p0123456789abcdef'));
+  assert.deepStrictEqual(s.get(202701, other).rows, [], 'a new week starts empty');
+  assert.strictEqual(s.locks(), 0);
+});
+test('the script refuses made-up names, impossible scores, other weeks and nonsense', () => {
+  const s = script(NOW);
+  const no = (o) => s.post(o && typeof o === 'object' ? entry(o) : o).error;
+  assert.deepStrictEqual([no({ name: '=HYPERLINK("x")' }), no({ name: 'Tên Tự Đặt' }), no({ score: 999999 }), no({ score: 100 }), no({ hits: 2.5 }),
+    no({ week: 202601 }), no({ id: 'me' }), no({ tries: 0 }), no('{'), no('null')],
+    ['name', 'name', 'score', 'score', 'score', 'week', 'id', 'tries', 'unreadable', 'unreadable']);
+  assert.strictEqual(s.props.size, 0);
+  s.props.set('202640:p0000000000000000', '["Vịt Đập Cầu",100,1,1,0]');
+  s.post(entry());
+  assert.deepStrictEqual([...s.props.keys()], ['202652:p0123456789abcdef'], 'old weeks are dropped');
+  assert.strictEqual(script('2026-12-28T00:30:00+07:00').post(entry()).ok, true, 'a game that ran past Sunday midnight still counts');
+});
+(async () => {
+  const B = require('../assets/play-board.js'), s = script(NOW), seen = [];
+  const net = (url, o) => { seen.push([url, o.method || 'GET', o.credentials]);
+    const u = new URL(url), reply = o.method === 'POST' ? s.post(o.body) : s.get(u.searchParams.get('week'), u.searchParams.get('id'));
+    return Promise.resolve({ json: () => Promise.resolve(reply) }); };
+  B.url = 'https://script.google.com/macros/s/test/exec';
+  const saved = await B.call(202652, 'p0123456789abcdef', entry(), net), looked = await B.call(202652, 'p0123456789abcdef', null, net);
+  assert.deepStrictEqual(looked, saved);
+  await assert.rejects(B.call(202652, 'x', entry({ name: 'nope' }), net), /name/);
+  assert.deepStrictEqual(seen.map((c) => c.slice(1)), [['POST', 'omit'], ['GET', 'omit'], ['POST', 'omit']]);
+  B.url = '';
+})().then(() => { p++; console.log('  ok  the game talks to the script and reads the reply'); },
+  (e) => { f++; process.exitCode = 1; console.log('FAIL  the game talks to the script\n      ' + e.message); })
+  .then(() => console.log('play: ' + p + ' passed' + (f ? ', ' + f + ' FAILED' : '')));
