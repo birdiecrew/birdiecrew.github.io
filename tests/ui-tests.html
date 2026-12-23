@@ -559,12 +559,12 @@
     }
   });
   test('asking with no Zalo number set: the message is copied and shown for her to send, nothing opens, and no prototype text', async function () {
-    wipe(); var o = saveClass(function () { var x = two(); BC.config.coach_zalo = ''; return x; }); var link = await BC.cardLink(o.a.id, '../'); var c = await frame('../' + link.slice(link.indexOf('#'))); var opened = []; c.open = function (u) { opened.push(u); };
+    wipe(); var o = saveClass(function () { var x = two(); BC.config.coach_zalo = ''; return x; }); var link = await BC.cardLink(o.a.id, '../'); var c = await frame(CARD + link.slice(link.indexOf('#'))); var opened = []; c.open = function (u) { opened.push(u); };
     await click(c, '[data-iso="2026-11-17"]'); await sleep(200); var ask = q(c, '[data-ask]'); ok(ask, 'a day with an ask'); await click(c, ask); await sleep(200);
     eq(opened, [], 'nothing opens'); ok(q(c, '.msgbox') && /John/.test(txt(c, '.msgbox')), 'the message is shown'); ok(!/ockup|Bản mẫu/.test(txt(c, '#app')), 'no prototype wording: ' + txt(c, '.sheet, #app').slice(-160));
   });
   test('asking with a Zalo number set opens that chat and says it was copied', async function () {
-    wipe(); var o = saveClass(function () { var x = two(); BC.config.coach_zalo = '0900123456'; return x; }); var link = await BC.cardLink(o.a.id, '../'); var c = await frame('../' + link.slice(link.indexOf('#'))); var opened = []; c.open = function (u) { opened.push(u); };
+    wipe(); var o = saveClass(function () { var x = two(); BC.config.coach_zalo = '0900123456'; return x; }); var link = await BC.cardLink(o.a.id, '../'); var c = await frame(CARD + link.slice(link.indexOf('#'))); var opened = []; c.open = function (u) { opened.push(u); };
     await click(c, '[data-iso="2026-11-17"]'); await sleep(200); await click(c, q(c, '[data-ask]')); await sleep(200); eq(opened, ['https://zalo.me/0900123456']);
   });
   test('card: the language button switches the whole card and the choice is remembered', async function () {
