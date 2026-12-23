@@ -33,10 +33,10 @@
 
   /* ---- the game ---- */
   var S = { mode: 'intro' };
-  var clock = 0, cheer = 0, shake = 0, bits = [];
+  var clock = 0, cheer = 0, shake = 0, bits = [], trail = [], plucked = true;
   var goose = { x: 0, z: -1.6, tx: 0, tz: -1.6, hitAt: -9, fallAt: -9, winAt: -9 };
   var me = { x: 0, z: 4.7, swingAt: -9 };
-  var cam = { p: [3.5, 2.6, 4.2], t: [0, 0.9, -1.4] }, lift = 0.1;
+  var cam = { p: [3.5, 2.6, 4.2], t: [0, 0.9, -1.4] }, lift = 0.1, aside = 0;
 
   function lerp(a, b, k) { return a + (b - a) * k; }
   function mix(a, b, k) { return [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)]; }
@@ -97,7 +97,7 @@
   }
 
   /* ---- the screen on top of the 3d court ---- */
-  app.innerHTML = '<div class="g-top" id="top" hidden></div><div class="g-toast" id="toast" aria-live="polite"></div><div class="g-tag" id="tag" hidden>1,15 m</div>' +
+  app.innerHTML = '<div class="g-shade" aria-hidden="true"></div><div class="g-top" id="top" hidden></div><div class="g-toast" id="toast" aria-live="polite"></div><div class="g-tag" id="tag" hidden>1,15 m</div>' +
     '<div class="g-name me" id="nameMe" hidden>BẠN</div><div class="g-name" id="nameGoose" hidden>NGỖNG</div>' +
     '<div class="g-card" id="card"></div><button class="g-mute" id="mute" type="button" aria-label="Âm thanh · Sound"></button>';
   var $ = function (id) { return document.getElementById(id); };
@@ -196,7 +196,7 @@
     S.mode = 'reveal'; S.at = clock; S.answered = ok; S.pos = S.shuttle ? S.shuttle.slice() : myRacket();
     if (ok) {
       S.streak++; S.hits++; S.score += P.points(S.streak, left);
-      cheer = 1.6; me.swingAt = clock; goose.fallAt = clock + 0.45; shake = calm ? 0 : 0.5;
+      cheer = 1.6; me.swingAt = clock; goose.fallAt = clock + 0.45; shake = calm ? 0 : 0.5; plucked = false;
       sfx.hit(); sfx.good();
       if (S.hits % 5 === 0) { sfx.up(); say('Ngỗng nổi giận! 😤', 'mad'); confetti(); }
       else say(S.streak > 2 ? 'COMBO x' + S.streak + '!' : ['SMASH!', 'BỐP!', 'HAY!'][S.hits % 3], 'good');
@@ -233,6 +233,19 @@
     if (calm) return;
     for (var i = 0; i < 90; i++) bits.push({ p: [(Math.random() - 0.5) * 2, 2.6, (Math.random() - 0.5) * 2 + 0.5], v: [(Math.random() - 0.5) * 4, Math.random() * 4, (Math.random() - 0.5) * 4],
       c: G.hex(['#ffd23f', '#ff5d8f', '#4cc9f0', '#7ae582', '#ffffff'][i % 5]), r: Math.random() * 6, life: 1.6 + Math.random() });
+  }
+
+  /* the goose loses a few feathers every time you hit it back */
+  function pluck() {
+    if (calm) return;
+    for (var i = 0; i < 22; i++) bits.push({ p: [goose.x + (Math.random() - 0.5) * 0.6, 0.7 + Math.random() * 0.7, goose.z + (Math.random() - 0.5) * 0.5],
+      v: [(Math.random() - 0.5) * 2.6, 1 + Math.random() * 2.6, (Math.random() - 0.3) * 2.4], c: G.hex(i % 3 ? '#fdfbf4' : '#efe4c8'), r: Math.random() * 6, life: 1.8 + Math.random(), feather: true });
+  }
+  /* where the shuttle has just been */
+  function streak(p) {
+    var last = trail[trail.length - 1];
+    if (last && Math.hypot(p[0] - last.p[0], p[1] - last.p[1], p[2] - last.p[2]) < 0.03) return;
+    trail.push({ p: p.slice(), at: clock });
   }
 
   /* ---- one frame ---- */
@@ -274,6 +287,7 @@
       if (!down) {
         want = { p: [spot[0] * 0.4, 6.2, 11.2], t: [spot[0] * 0.3, 0.3, 0.6] };
         G.shuttle(R, p, [ahead[0] - p[0], ahead[1] - p[1], ahead[2] - p[2]], 1.3);
+        streak(p);
       } else {
         if (!S.beeped) { S.beeped = true; sfx.land(); card.classList.remove('waiting'); }
         var near = mode === 'reveal';
@@ -300,6 +314,7 @@
         var fx = nx[0] - S.shuttle[0], fy = nx[1] - S.shuttle[1], fz = nx[2] - S.shuttle[2], len = Math.hypot(fx, fy, fz) || 1;
         G.shuttle(R, S.shuttle, [fx / len + 0.9, fy / len, fz / len * 0.5], 1.7);    /* turned a little, so the feathers show */
         G.shadow(R, S.shuttle[0], S.shuttle[2], 0.22, 0.3);
+        streak(S.shuttle);
       }
       if (q.type === 'side') R.draw('plane', G.M((q.askRight ? 1 : -1) * 1.3, 0.007, 4.34, 2.55, 1, 4.68), G.colors.yellow, { flat: 1, alpha: 0.4 });
     }
@@ -308,6 +323,7 @@
       var since = clock - S.at, end = S.answered ? [goose.x + 1.4, 0.08, goose.z + 0.4] : [me.x - 0.6, 0.08, me.z - 0.3];
       var from = S.answered ? myRacket() : S.pos, sp = since < 0.5 ? mix(from, end, ease(since / 0.5)) : end;
       G.shuttle(R, sp, [end[0] - from[0], end[1] - from[1], end[2] - from[2]], 1.5);
+      if (since < 0.5) streak(sp);
       if (S.answered) burst(myRacket(), since);
     }
 
@@ -317,21 +333,31 @@
       if (hit < 0.35) { g.head = [goose.x + 0.55, 1.9 - hit * 1.6, goose.z + 0.2 + hit * 2]; g.hand = [goose.x + 0.55, 1.15, goose.z + 0.2 + hit]; }
       g.x = goose.x; g.z = goose.z; g.hop = Math.abs(Math.sin(clock * 5)) * 0.05; g.flap = Math.max(0, Math.sin(clock * 5)) * 0.4;
       var fell = clock - goose.fallAt, won = clock - goose.winAt;
+      if (fell >= 0 && !plucked) { plucked = true; pluck(); }
       if (fell >= 0 && fell < 3) { g.lean = -1.35 * ease(fell / 0.3); g.x += 0.9 * ease(fell / 0.35); g.hop = 0.25 * Math.sin(Math.min(1, fell / 0.35) * Math.PI); g.honk = true; }
       if (won >= 0 && won < 30) { g.hop = Math.abs(Math.sin(won * 9)) * 0.4; g.flap = Math.max(0, Math.sin(won * 18)); g.honk = (won % 0.7) < 0.35; g.mad = false; }
     }
     if (fault && mode === 'reveal') { g.mad = !S.answered; g.honk = !S.answered; }
-    G.goose(R, g);
+    g.t = clock;
+    G.goose(R, tex, g);
     if (showMe || mode === 'intro') {
       var sw = clock - me.swingAt, swing = sw >= 0 && sw < 0.45 ? Math.sin(sw / 0.45 * Math.PI) : 0;
-      G.player(R, { x: me.x, z: me.z, swing: swing, hop: swing * 0.45 });
+      G.player(R, tex, { x: me.x, z: me.z, swing: swing, hop: swing * 0.45 });
     }
 
     for (i = bits.length - 1; i >= 0; i--) {
       var b = bits[i];
-      b.life -= dt; b.v[1] -= 6 * dt;
-      for (var j = 0; j < 3; j++) b.p[j] += b.v[j] * dt * (j === 1 && b.v[1] < 0 ? 0.35 : 1);
-      if (b.life <= 0 || b.p[1] < 0) bits.splice(i, 1); else R.draw('box', G.M(b.p[0], b.p[1], b.p[2], 0.09, 0.015, 0.06, b.r + clock * 4, b.r + clock * 7), b.c, { flat: 1 });
+      b.life -= dt; b.v[1] -= (b.feather ? 3.5 : 6) * dt;
+      if (b.feather) { b.v[0] *= 1 - dt * 1.5; b.v[2] *= 1 - dt * 1.5; if (b.v[1] < -0.5) b.v[1] = -0.5; b.p[0] += Math.sin(clock * 5 + b.r) * dt * 0.35; }
+      for (var j = 0; j < 3; j++) b.p[j] += b.v[j] * dt * (j === 1 && b.v[1] < 0 && !b.feather ? 0.35 : 1);
+      if (b.life <= 0 || b.p[1] < 0) bits.splice(i, 1);
+      else if (b.feather) R.draw('sphere', G.M(b.p[0], b.p[1], b.p[2], 0.035, 0.008, 0.11, b.r + clock * 2, Math.sin(clock * 5 + b.r) * 0.6), b.c, { ink: 0.005 });
+      else R.draw('box', G.M(b.p[0], b.p[1], b.p[2], 0.09, 0.015, 0.06, b.r + clock * 4, b.r + clock * 7), b.c, { flat: 1 });
+    }
+    for (i = trail.length - 1; i >= 0; i--) {
+      var age = (clock - trail[i].at) / 0.28, q2 = trail[i].p;
+      if (age >= 1) { trail.splice(i, 1); continue; }
+      if (age > 0.12) R.draw('sphere', G.M(q2[0], q2[1], q2[2], 0.09 * (1 - age), 0.09 * (1 - age), 0.09 * (1 - age)), [1, 0.95, 0.7], { flat: 1, alpha: 0.6 * (1 - age) });
     }
 
     G.court(R, P, tex, clock, cheer, netShake, fault ? SCENES[q.scene].x + 0.74 : undefined);
@@ -342,10 +368,13 @@
 
     var k2 = calm ? 1 : 1 - Math.exp(-dt * 5);
     cam.p = mix(cam.p, want.p, k2); cam.t = mix(cam.t, want.t, k2);
-    var h = canvas.clientHeight || 1, free = (top_.hidden ? 0 : top_.offsetTop + top_.offsetHeight) + (card.offsetTop || h);
-    lift = lerp(lift, Math.max(0, 1 - free / h), k2);
+    /* keep the court in the part of the screen the card leaves free: above it, or left of it in a wide window */
+    var h = canvas.clientHeight || 1, w = canvas.clientWidth || 1, docked = card.offsetLeft > w * 0.3;
+    var free = (top_.hidden ? 0 : top_.offsetTop + top_.offsetHeight) + (card.offsetTop || h);
+    lift = lerp(lift, docked ? 0.04 : Math.max(0, 1 - free / h), k2);
+    aside = lerp(aside, docked ? (w - card.offsetLeft) / w : 0, k2);
     var j2 = shake > 0.3 ? (shake - 0.3) * 0.6 : 0;
-    R.render({ p: [cam.p[0] + Math.sin(clock * 90) * j2, cam.p[1] + Math.cos(clock * 77) * j2, cam.p[2]], t: cam.t }, lift, [0.09, 0.11, 0.2]);
+    R.render({ p: [cam.p[0] + Math.sin(clock * 90) * j2, cam.p[1] + Math.cos(clock * 77) * j2, cam.p[2]], t: cam.t }, lift, [0.06, 0.08, 0.19], aside);
 
     if (S.mode === 'ask') {
       var left = 1 - Math.max(0, clock - S.t0 - S.wait) / S.total, bar = $('bar');
@@ -407,9 +436,11 @@
     return;
   }
   intro();
-  var last = null;
+  var last = null, pace = 1 / 60, seen = 0;
   requestAnimationFrame(function loop(ms) {
     var dt = last === null ? 0 : Math.min(0.05, (ms - last) / 1000);   /* time away from the page does not count */
+    /* a phone that cannot keep up stops drawing cast shadows */
+    if (dt > 0 && !document.hidden) { pace += (dt - pace) * 0.05; if (++seen > 120 && pace > 0.031) R.shadows = false; }
     last = ms; clock += dt;
     frame(dt);
     requestAnimationFrame(loop);
