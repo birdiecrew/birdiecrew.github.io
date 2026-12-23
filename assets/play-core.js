@@ -101,11 +101,11 @@
     F('net2m', false, '🥅', 'Cột lưới cao 2 mét', 'Net posts are 2 m tall', 'Chỉ 1,55 m', 'Only 1.55 m'),
     F('wide', true, '↔️', 'Sân đôi rộng hơn sân đơn', 'The doubles court is wider', '6,10 m so với 5,18 m', '6.10 m vs 5.18 m'),
     F('long', false, '↕️', 'Sân đôi dài hơn sân đơn', 'The doubles court is longer', 'Cùng dài 13,4 m', 'Both are 13.4 m'),
-    F('line', false, '〰️', 'Cầu rơi trúng vạch là OUT', 'On the line means out', 'Chạm vạch là trong', 'On the line is in'),
+    F('line', false, '〰️', 'Cầu rơi trúng vạch là ngoài', 'On the line means out', 'Chạm vạch là trong', 'On the line is in'),
     F('to15', true, '🆕', 'Từ 2027, BWF chơi ván 15 điểm', 'From 2027, BWF games go to 15', 'Áp dụng từ 4/1/2027', 'Starts 4 January 2027'),
     F('games3', false, '🏆', 'Phải thắng 3 ván mới thắng trận', 'You need 3 games to win a match', 'Thắng 2 trên 3', 'Best of three'),
     F('rallypoint', false, '🔔', 'Chỉ bên giao cầu mới được điểm', 'Only the server can score', 'Mỗi pha đều tính điểm', 'Every rally scores'),
-    F('cork', true, '🍾', 'Đế cầu xịn làm bằng gỗ bần', 'Good shuttles have a cork base', 'Cork, bọc da mỏng', 'Cork under thin leather'),
+    F('cork', true, '🍾', 'Đế cầu xịn làm bằng gỗ bần', 'Good shuttles have a cork base', 'Gỗ bần, bọc da mỏng', 'Cork under thin leather'),
     F('goosefeather', true, '😤', 'Lông cầu có thể là lông ngỗng', 'Feathers can come from geese', 'Ngỗng (đang giận) hoặc vịt', 'Goose or duck. The goose knows'),
     F('heavy', false, '⚖️', 'Một quả cầu nặng khoảng 50 g', 'A shuttle weighs about 50 g', 'Chỉ khoảng 5 g', 'Only about 5 g'),
     F('lindan', true, '🐉', 'Lin Dan 2 lần vô địch Olympic', 'Lin Dan won 2 Olympic golds', 'Bắc Kinh 2008, London 2012', 'Beijing 2008, London 2012'),
@@ -175,7 +175,49 @@
   P.multiplier = function (streak) { return Math.min(4, 1 + Math.floor((streak - 1) / 3)); };
   P.points = function (streak, timeLeft) { return (100 + Math.round(50 * Math.max(0, Math.min(1, timeLeft)))) * P.multiplier(streak); };
   /* seconds to answer: shorter as the rally goes on, never too short to read */
-  P.seconds = function (type, turn) { return Math.max(type === 'call' ? 2.8 : 4.5, (type === 'call' ? 6 : 9) - 0.22 * turn); };
+  P.seconds = function (type, turn) { return Math.max(type === 'call' ? 4 : 4.5, (type === 'call' ? 7 : 9) - 0.22 * turn); };
+
+  /* A line call is played out, so the player sees what it is instead of being told: two a side is doubles;
+     a serve is held, then tapped from below to the receiver diagonally across; a rally goes back and forth first.
+     Positions are [x, z] with x from the middle of the court and z from the net; the geese have z < 0.
+     Nobody stands close to the spot being judged. */
+  P.CLEAR = 1.4;
+  P.gooseRacket = function (g) { return [g[0] + 0.82, 1.35, g[1] + 0.35]; };
+  P.yourRacket = function (y) { return [y[0] + 0.6, 1.5, y[1] - 0.4]; };
+  P.stage = function (c, rnd) {
+    var spot = [c.x - P.WIDTH / 2, 0.075, c.y];
+    var far = function (p) { return Math.hypot(p[0] - spot[0], p[1] - spot[2]); };
+    var pick = function (list, taken) {
+      var free = function (p) { return far(p) >= P.CLEAR && !taken.some(function (q) { return Math.hypot(p[0] - q[0], p[1] - q[1]) < 1.3; }); };
+      return list.filter(free)[0] || list.slice().sort(function (a, b) { return far(b) - far(a); })[0];
+    };
+    var st = { serve: c.serve, doubles: c.doubles, spot: spot };
+    if (c.serve) {
+      var s = c.box === 'L' ? -1 : 1;                 /* the side of the box being served to */
+      st.geese = [[-s * 1.3, -2.6]];
+      st.you = [pick([[s * 1.5, 3.1], [s * 1.9, 4.4], [s * 0.7, 4.7], [s * 0.6, 2.4], [s * 2.3, 2.5]], [])];
+      if (c.doubles) {
+        st.geese.push([-s * 1.1, -4.7]);
+        st.you.push(pick([[s * 1.4, 5.5], [s * 0.6, 5.7], [s * 2.3, 5.4], [s * 2.4, 3.8], [s * 0.4, 3.9]], st.you));
+      }
+      var from = [st.geese[0][0] + 0.12, 0.9, st.geese[0][1] + 0.55];
+      st.segs = [{ t0: 1, t1: 2.2, by: ['goose', 0], from: from, to: spot, high: 1.6 }];
+    } else {
+      st.geese = c.doubles ? [[1.5, -3], [-1.5, -4.3]] : [[rnd() < 0.5 ? 0.6 : -0.9, -3.5]];
+      var places = shuffle([[1.5, 3.4], [-1.5, 3.4], [0, 3.8], [1.8, 5.2], [-1.8, 5.2]], rnd).concat([[0, 2], [0, 5.6], [2, 1.7], [-2, 1.7]]);
+      st.you = [pick(places, [])];
+      if (c.doubles) st.you.push(pick(places, st.you));
+      var last = c.doubles ? 1 : 0;
+      var smash = [st.geese[last][0] + 0.6, 2.2, st.geese[last][1] + 0.5];
+      st.segs = [
+        { t0: 0, t1: 0.75, by: ['goose', 0], from: P.gooseRacket(st.geese[0]), to: P.yourRacket(st.you[0]), high: 1.9 },
+        { t0: 0.75, t1: 1.55, by: ['you', 0], from: P.yourRacket(st.you[0]), to: smash, high: 1.9 },
+        { t0: 1.55, t1: 2.4, by: ['goose', last], from: smash, to: spot, high: 0.5 }
+      ];
+    }
+    st.land = st.segs[st.segs.length - 1].t1;
+    return st;
+  };
 
   root.PLAY = P;
   if (typeof module !== 'undefined') module.exports = P;

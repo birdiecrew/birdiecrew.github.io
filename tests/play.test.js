@@ -70,7 +70,25 @@ test('points grow with the streak and a quick answer; the time to answer shrinks
   assert.strictEqual(P.points(1, 1), 150);
   assert.strictEqual(P.points(4, 0), 200);
   assert.strictEqual(P.points(99, 0), 400);
-  assert(P.seconds('fact', 0) > P.seconds('fact', 10) && P.seconds('fact', 999) === 4.5 && P.seconds('call', 999) === 2.8);
+  assert(P.seconds('fact', 0) > P.seconds('fact', 10) && P.seconds('fact', 999) === 4.5 && P.seconds('call', 999) === 4);
+});
+test('a line call is played out so it can be read without words: one or two a side, serves go diagonally from below, rallies go back and forth', () => {
+  const r = P.random(21);
+  for (const c of all) {
+    const st = P.stage(c, r), n = c.doubles ? 2 : 1;
+    assert(st.geese.length === n && st.you.length === n, 'players a side');
+    assert(st.geese.every((g) => g[1] < -P.SHORT) && st.you.every((y) => y[1] > 0 && Math.abs(y[0]) < P.WIDTH / 2), 'sides');
+    for (const p of st.geese.concat(st.you)) assert(Math.hypot(p[0] - st.spot[0], p[1] - st.spot[2]) >= 1.2, 'someone stands on the spot ' + JSON.stringify(c));
+    const last = st.segs[st.segs.length - 1];
+    assert.deepStrictEqual(last.to, st.spot);
+    assert(st.land === last.t1 && st.segs.every((s, i) => s.t1 > s.t0 && (!i || s.t0 === st.segs[i - 1].t1)));
+    if (c.serve) {
+      const s = c.box === 'L' ? -1 : 1;
+      assert(st.segs.length === 1 && st.segs[0].t0 >= 0.8, 'a serve waits, then one hit');
+      assert(st.segs[0].from[1] < 1.15, 'served below 1.15 m');
+      assert(st.geese[0][0] * s < 0 && st.you[0][0] * s > 0 && st.you[0][1] > P.SHORT, 'server and receiver stand diagonally');
+    } else assert(st.segs.length === 3 && st.segs[0].t0 === 0, 'a rally has exchanges first');
+  }
 });
 test('the game page sends nothing anywhere', () => {
   const read = (x) => fs.readFileSync(path.join(__dirname, '..', x), 'utf8');
