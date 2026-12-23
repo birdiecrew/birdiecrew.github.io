@@ -36,7 +36,7 @@
   var clock = 0, cheer = 0, shake = 0, bits = [], trail = [], plucked = true;
   var goose = { x: 0, z: -1.6, tx: 0, tz: -1.6, hitAt: -9, fallAt: -9, winAt: -9 };
   var me = { x: 0, z: 4.7, swingAt: -9 };
-  var cam = { p: [3.5, 2.6, 4.2], t: [0, 0.9, -1.4] }, lift = 0.1;
+  var cam = { p: [3.5, 2.6, 4.2], t: [0, 0.9, -1.4] }, lift = 0.1, aside = 0;
 
   function lerp(a, b, k) { return a + (b - a) * k; }
   function mix(a, b, k) { return [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)]; }
@@ -368,10 +368,13 @@
 
     var k2 = calm ? 1 : 1 - Math.exp(-dt * 5);
     cam.p = mix(cam.p, want.p, k2); cam.t = mix(cam.t, want.t, k2);
-    var h = canvas.clientHeight || 1, free = (top_.hidden ? 0 : top_.offsetTop + top_.offsetHeight) + (card.offsetTop || h);
-    lift = lerp(lift, Math.max(0, 1 - free / h), k2);
+    /* keep the court in the part of the screen the card leaves free: above it, or left of it in a wide window */
+    var h = canvas.clientHeight || 1, w = canvas.clientWidth || 1, docked = card.offsetLeft > w * 0.3;
+    var free = (top_.hidden ? 0 : top_.offsetTop + top_.offsetHeight) + (card.offsetTop || h);
+    lift = lerp(lift, docked ? 0.04 : Math.max(0, 1 - free / h), k2);
+    aside = lerp(aside, docked ? (w - card.offsetLeft) / w : 0, k2);
     var j2 = shake > 0.3 ? (shake - 0.3) * 0.6 : 0;
-    R.render({ p: [cam.p[0] + Math.sin(clock * 90) * j2, cam.p[1] + Math.cos(clock * 77) * j2, cam.p[2]], t: cam.t }, lift, [0.06, 0.08, 0.19]);
+    R.render({ p: [cam.p[0] + Math.sin(clock * 90) * j2, cam.p[1] + Math.cos(clock * 77) * j2, cam.p[2]], t: cam.t }, lift, [0.06, 0.08, 0.19], aside);
 
     if (S.mode === 'ask') {
       var left = 1 - Math.max(0, clock - S.t0 - S.wait) / S.total, bar = $('bar');

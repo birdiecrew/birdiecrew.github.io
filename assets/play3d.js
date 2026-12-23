@@ -202,8 +202,8 @@
       gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_SHORT, 0);
     }
     var vp = null, size = [1, 1];
-    /* cam: {p: eye, t: target}; lift moves the picture up so the card does not cover the court */
-    R.render = function (cam, lift, sky) {
+    /* cam: {p: eye, t: target}; lift moves the picture up, and aside moves it left, out from under the card */
+    R.render = function (cam, lift, sky, aside) {
       var dpr = Math.min(2, window.devicePixelRatio || 1), w = Math.max(1, Math.round(canvas.clientWidth * dpr)), h = Math.max(1, Math.round(canvas.clientHeight * dpr));
       if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
       size = [canvas.clientWidth, canvas.clientHeight];
@@ -227,7 +227,7 @@
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       }
       var aspect = w / h, fov = Math.max(0.72, 2 * Math.atan(0.34 / aspect)), f = 1 / Math.tan(fov / 2), near = 0.1, far = 80;
-      var proj = new Float32Array([f / aspect, 0, 0, 0, 0, f, 0, 0, 0, -(lift || 0), (far + near) / (near - far), -1, 0, 0, 2 * far * near / (near - far), 0]);
+      var proj = new Float32Array([f / aspect, 0, 0, 0, 0, f, 0, 0, aside || 0, -(lift || 0), (far + near) / (near - far), -1, 0, 0, 2 * far * near / (near - far), 0]);
       var e = cam.p;
       vp = mul(proj, view(e, cam.t));
       gl.viewport(0, 0, w, h);
@@ -294,7 +294,7 @@
     tex.banner = R.texture(1024, 128, function (g, w, h) {
       var gold = g.createLinearGradient(0, 0, 0, h); gold.addColorStop(0, '#ffe27a'); gold.addColorStop(1, '#ffbf1f'); g.fillStyle = gold; g.fillRect(0, 0, w, h);
       g.strokeStyle = '#1d1d22'; g.lineWidth = 8; g.strokeRect(6, 6, w - 12, h - 12);
-      g.fillStyle = '#1d1d22'; g.font = '900 64px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillStyle = '#1d1d22'; g.font = 'bold 60px Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
       g.fillText('VM BADMINTON  ·  BIRDIE CREW', w / 2, h / 2 + 3, w - 60);
     });
     tex.net = R.texture(1024, 128, function (g, w, h) {
@@ -313,7 +313,7 @@
       for (var i = 6; i < w; i += 12) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, w); g.moveTo(0, i); g.lineTo(w, i); g.stroke(); }
     });
     tex.shirt = R.texture(128, 64, function (g, w, h) {
-      g.fillStyle = '#fff'; g.font = '900 46px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('VM', w / 2, h / 2 + 2);
+      g.fillStyle = '#fff'; g.font = 'bold 46px Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('VM', w / 2, h / 2 + 2);
     });
     tex.flag = R.texture(64, 64, function (g, w, h) {
       g.fillStyle = '#da251d'; g.fillRect(0, 0, w, h); g.fillStyle = '#ffde00'; g.beginPath();
