@@ -58,6 +58,7 @@ test('every rule card is short, names its law, and both answers are common', () 
   const ids = P.RULES.concat(P.FACTS).map((c) => c.id);
   assert.strictEqual(new Set(ids).size, ids.length, 'ids');
   for (const c of P.RULES) assert(c.law && c.q[0].length <= 48 && c.why[0].length <= 34, c.id + ' ' + c.q[0].length + ' ' + c.why[0].length);
+  for (const c of P.RULES) assert(!/20\d\d/.test(c.q[0] + c.why[0]), 'the latest rules need no year: ' + c.id);
   const yes = P.RULES.filter((c) => c.yes).length / P.RULES.length;
   assert(yes > 0.35 && yes < 0.65, 'share of true rules ' + yes.toFixed(2));
   const take = P.game(P.random(2)), seen = Array.from({ length: P.RULES.length }, () => take.next('rule').id);

@@ -107,8 +107,9 @@
   ];
 
   /* rules, Vietnamese only. `law` is the number in the BWF Laws of Badminton, so a card can be checked.
-     Checked on 23 Dec 2026 against the 2025 Laws and the 2026 Laws (in force 4 Jan 2027) as shown at
-     worldbadminton.com/laws; the two differ only in the scoring numbers, and those cards name the year. */
+     Only the latest Laws (adopted by the BWF 25 April 2026: games to 15), as shown at
+     worldbadminton.com/rules, read on 23 Dec 2026. No card teaches or mentions an older rule.
+     The court widths and length are in the Laws' diagram, not its text. */
   var L = function (id, law, yes, pic, vi, why) { return { id: id, law: law, yes: yes, pic: pic, q: [vi], why: [why] }; };
   P.RULES = [
     /* serving */
@@ -147,11 +148,11 @@
     L('rallypoint', '7.3', false, '🔔', 'Chỉ bên giao cầu mới được điểm', 'Pha nào cũng tính điểm'),
     L('games3', '7.1', false, '🏆', 'Phải thắng 3 ván mới thắng trận', 'Thắng 2 trên 3'),
     L('winnerserves', '7.6', true, '🥇', 'Bên thắng ván trước được giao trước', 'Áp dụng cho ván kế tiếp'),
-    L('to15', '7.2', true, '🆕', 'Từ 2027, mỗi ván chỉ còn 15 điểm', 'Bắt đầu 4/1/2027'),
-    L('deuce15', '7.4', true, '⚔️', 'Từ 2027: 14 đều thì phải hơn 2 điểm', '20 đều: ai được 21 thì thắng'),
-    L('cap21', '7.5', false, '🔢', 'Từ 2027: một ván có thể tới 30 điểm', 'Tối đa 21 điểm'),
-    L('break8', '16.2.1', true, '🥤', 'Từ 2027: được nghỉ khi có bên đạt 8 điểm', 'Không quá 60 giây'),
-    L('ends8', '8.1.3', true, '🔄', 'Từ 2027: ván 3 đổi sân ở điểm 8', 'Lúc có bên đạt 8 trước'),
+    L('to15', '7.2', true, '🏸', 'Mỗi ván chơi tới 15 điểm', 'Thắng 2 ván là thắng trận'),
+    L('deuce15', '7.4', true, '⚔️', '14 đều thì phải hơn 2 điểm mới thắng', 'Ví dụ 16–14 mới xong ván'),
+    L('cap21', '7.5', true, '🔢', 'Một ván tối đa chỉ tới 21 điểm', '20 đều: ai được 21 thì thắng'),
+    L('break8', '16.2.1', true, '🥤', 'Được nghỉ giữa ván khi có bên đạt 8 điểm', 'Không quá 60 giây'),
+    L('ends8', '8.1.3', true, '🔄', 'Ván 3 đổi sân khi có bên được 8 điểm', 'Hết ván 1 và 2 cũng đổi sân'),
     L('break120', '16.2.2', false, '⏳', 'Giữa hai ván được nghỉ 5 phút', 'Tối đa 120 giây'),
     L('rest', '16.4.1', false, '🥵', 'Mệt quá thì được dừng trận để thở', 'Không được câu giờ lấy sức'),
     L('coach', '16.5.1', false, '🗣️', 'Giữa pha cầu, HLV được chỉ đạo', 'Chỉ khi cầu ngoài cuộc'),
