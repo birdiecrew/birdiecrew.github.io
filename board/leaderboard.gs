@@ -99,7 +99,7 @@ function board(rows, week, id) {
   var list = rows.filter(function (r) { return Number(r[0]) === week; })
     .sort(function (a, b) { return Number(b[3]) - Number(a[3]) || new Date(a[6]) - new Date(b[6]); });
   var mine = null;
-  list.forEach(function (r, i) { if (r[1] === id) mine = { rank: i + 1, name: String(r[2]), score: Number(r[3]) }; });
+  list.forEach(function (r, i) { if (r[1] === id) mine = { rank: i + 1, name: String(r[2]), score: Number(r[3]), tries: Number(r[5]) }; });
   return { ok: true, week: week, total: list.length, me: mine,
-    rows: list.slice(0, TOP).map(function (r) { return { name: String(r[2]), score: Number(r[3]), me: r[1] === id }; }) };
+    rows: list.slice(0, TOP).map(function (r) { return { name: String(r[2]), score: Number(r[3]), tries: Number(r[5]), me: r[1] === id }; }) };
 }

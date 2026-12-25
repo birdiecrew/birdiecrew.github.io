@@ -235,18 +235,20 @@
   }
   function sendRank() {
     var at = view, el = $('rank');
-    sync().then(function (d) { if (view === at) el.textContent = d.me ? '🏅 Hạng ' + d.me.rank + '/' + d.total : ''; },
+    sync().then(function (d) { if (view === at) el.textContent = d.me ? '🏅 Hạng ' + d.me.rank + '/' + d.total + (matches(d.me) ? ' · ' + matches(d.me) : '') : ''; },
       function () { if (view === at) el.textContent = '📡 Chưa gửi được điểm'; });
   }
   function esc(text) { return String(text).replace(/[&<>"]/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
+  /* how many matches are behind a row, so a match that did not beat the best still shows it arrived */
+  function matches(r) { return Number(r.tries) > 0 ? Number(r.tries) + ' trận' : ''; }
   function line(rank, r, mine) {
-    return '<li' + (mine ? ' class="mine"' : '') + '><i>' + (['🥇', '🥈', '🥉'][rank - 1] || rank) + '</i><span>' + esc(r.name) + '</span><b>' + Number(r.score) + '</b></li>';
+    return '<li' + (mine ? ' class="mine"' : '') + '><i>' + (['🥇', '🥈', '🥉'][rank - 1] || rank) + '</i><span>' + esc(r.name) + '</span><small>' + matches(r) + '</small><b>' + Number(r.score) + '</b></li>';
   }
   function table(d) {
     if (!d.rows.length) return '<p>Chưa có ai. Mở màn đi!</p>';
     var out = d.rows.slice(0, 10).map(function (r, i) { return line(i + 1, r, r.me); });
     if (d.me && d.me.rank > 10) out.push(line(d.me.rank, d.me, true));
-    return '<ol class="g-list">' + out.join('') + '</ol>';
+    return '<p class="g-note">Điểm cao nhất tuần của mỗi người</p><ol class="g-list">' + out.join('') + '</ol>';
   }
   function board() {
     var at = ++view;
