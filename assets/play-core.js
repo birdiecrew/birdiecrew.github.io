@@ -128,6 +128,13 @@
     return { type: 'side', score: score, call: even ? 'right' : 'left', why: even ? 'Điểm chẵn: giao bên phải' : 'Điểm lẻ: giao bên trái' };
   };
 
+  /* the geese on court wear names from the VM Autumn Cup 2026 lists. f: a woman, so her goose wears the bow */
+  var man = function (n) { return { n: n, f: false }; }, woman = function (n) { return { n: n, f: true }; };
+  P.PEOPLE = ['Anh Hiếu', 'Mai Huy', 'Phùng Huy', 'Ngọc Sơn', 'Su', 'Cao Đức', 'Tài Phan', 'Thành Lâm', 'Gia Bảo', 'Văn Thành', 'Huy Nguyễn', 'Cao Anh'].map(man)
+    .concat(['Tuyết Nhi', 'Mỹ Nhi', 'Hồng Hạnh', 'Kim Oanh', 'Trâm Anh', 'Trân Châu', 'Chị Nhớ', 'Chị Hoa', 'Ân Từ', 'Linh'].map(woman));
+  /* n different people, for one card */
+  P.cast = function (n, rnd) { return shuffle(P.PEOPLE.slice(), rnd).slice(0, n); };
+
   /* an endless deck. Every ten cards hold three line calls, three faults, two replays, one fair shot and one serve question;
      no acted moment repeats until all of its sort have been seen. The serve question asks about a score of its own, not the match score. */
   P.game = function (rnd) {
@@ -191,7 +198,7 @@
   /* A line call is played out, so the player sees what it is instead of being told: two a side is doubles;
      a serve is held, then tapped from below to the receiver diagonally across; a rally goes back and forth first.
      Positions are [x, z] with x from the middle of the court and z from the net. Both sides are geese: the far side has z < 0.
-     Nobody stands close to the spot being judged. */
+     Nobody stands close to the spot being judged, and nobody has a foot on a line. */
   P.CLEAR = 1.4;
   P.farRacket = function (g) { return [g[0] + 0.82, 1.35, g[1] + 0.35]; };
   P.nearRacket = function (g) { return [g[0] - 0.82, 1.35, g[1] - 0.35]; };          /* the same goose, facing the other way */
@@ -206,16 +213,16 @@
     if (c.serve) {
       var s = c.box === 'L' ? -1 : 1;                 /* the side of the box being served to */
       st.far = [[-s * 1.3, -2.6]];
-      st.near = [pick([[s * 1.5, 3.1], [s * 1.9, 4.4], [s * 0.7, 4.7], [s * 0.6, 2.4], [s * 2.3, 2.5]], [])];
+      st.near = [pick([[s * 1.5, 3.1], [s * 1.9, 4.4], [s * 0.7, 4.7], [s * 0.7, 2.6], [s * 2.05, 2.55]], [])];
       if (c.doubles) {
         st.far.push([-s * 1.1, -4.7]);
-        st.near.push(pick([[s * 1.4, 5.5], [s * 0.6, 5.7], [s * 2.3, 5.4], [s * 2.4, 3.8], [s * 0.4, 3.9]], st.near));
+        st.near.push(pick([[s * 1.4, 5.5], [s * 0.6, 5.55], [s * 2.05, 5.4], [s * 2.05, 3.8], [s * 0.7, 3.9], [s * 0.8, 1.4], [s * 2, 1.6]], st.near));
       }
       var from = [st.far[0][0] + 0.12, 0.9, st.far[0][1] + 0.55];
       st.segs = [{ t0: 1, t1: 2.2, by: ['far', 0], from: from, to: spot, high: 1.6 }];
     } else {
       st.far = c.doubles ? [[1.5, -3], [-1.5, -4.3]] : [[rnd() < 0.5 ? 0.6 : -0.9, -3.5]];
-      var places = shuffle([[1.5, 3.4], [-1.5, 3.4], [0, 3.8], [1.8, 5.2], [-1.8, 5.2]], rnd).concat([[0, 2], [0, 5.6], [2, 1.7], [-2, 1.7]]);
+      var places = shuffle([[1.5, 3.4], [-1.5, 3.4], [0.6, 3.8], [1.8, 5.2], [-1.8, 5.2]], rnd).concat([[0.8, 1.4], [-0.7, 5.5], [2, 1.7], [-2, 1.7]]);
       st.near = [pick(places, [])];
       if (c.doubles) st.near.push(pick(places, st.near));
       var last = c.doubles ? 1 : 0;

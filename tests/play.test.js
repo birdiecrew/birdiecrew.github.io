@@ -71,11 +71,65 @@ test('every acted moment names its law, explains itself in one short line, and h
     assert(u.why.length <= 42 && !/20\d\d/.test(u.why), u.id + ' ' + u.why.length);
     const sc = V.SCENES[u.id];
     assert(sc.keys.every((k, i) => !i || k.t > sc.keys[i - 1].t), 'keys in order: ' + u.id);
-    assert(sc.wait > 0 && sc.wait < V.LOOP, u.id);
+    assert(sc.wait > 0 && sc.wait < (sc.loop || V.LOOP), u.id);
     assert(sc.hits.every((t) => t < sc.wait), 'every hit is seen before the call opens: ' + u.id);
     for (const t of [0, 1, sc.wait, V.LOOP]) assert(V.sceneAt(sc, t).s.every(Number.isFinite), u.id);
   }
   for (const call of ['fault', 'ok', 'let']) assert(P.SCENES.filter((u) => u.call === call).length >= 4, call);
+});
+test('a shuttle never stops in the air, unless that is the call: carried on the strings or caught on the net', () => {
+  for (const u of P.SCENES) {
+    const sc = V.SCENES[u.id], stops = ['sling', 'serveCaught', 'netStuck'].includes(u.id);
+    let still = 0, worst = 0;
+    for (let t = u.serve ? sc.hits[0] || sc.keys[1].t : 0; t < (sc.breaks || sc.wait + 0.3); t += 0.05) {   /* before a serve it is in hand */
+      const a = V.sceneAt(sc, t).s, b = V.sceneAt(sc, t + 0.05).s;
+      still = a[1] > 0.2 && Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) < 0.01 ? still + 0.05 : 0;
+      worst = Math.max(worst, still);
+    }
+    assert(stops ? worst > 0.15 : worst <= 0.15, u.id + ' shuttle stands still for ' + worst.toFixed(2) + ' s');
+  }
+  /* caught on the net is a replay only after the serve has been returned: that has to be a plain rally */
+  assert(V.SCENES.netStuck.hits.length >= 4);
+});
+/* the court's painted lines, and how far a goose's feet reach (G.goose): 0.31 to each side, 0.29 ahead, 0.05 behind */
+const LINES = [-3.05, -2.59, 2.55, 3.01].map((x) => [x, x + P.LINE, -P.DEPTH, P.DEPTH]);
+for (const s of [-1, 1]) {
+  for (const y of [P.SHORT, P.DOUBLES_LONG - P.LINE, P.DEPTH - P.LINE]) LINES.push([-3.05, 3.05, ...[s * y, s * (y + P.LINE)].sort((a, b) => a - b)]);
+  LINES.push([-P.LINE / 2, P.LINE / 2, ...[s * P.SHORT, s * P.DEPTH].sort((a, b) => a - b)]);
+}
+const onLine = (x, z, facing) => LINES.some(([x0, x1, z0, z1]) => x + 0.31 > x0 && x - 0.31 < x1 &&
+  z + (facing > 0 ? 0.29 : 0.05) > z0 && z - (facing > 0 ? 0.05 : 0.29) < z1);
+test('no goose has a foot on a line, except the one faulted for it; a server and receiver stand diagonally', () => {
+  for (const u of P.SCENES) {
+    const sc = V.SCENES[u.id];
+    assert.strictEqual(onLine(sc.x, sc.z, 1), u.id === 'footOnLine', u.id);
+    if (sc.walk) assert(sc.walk.every(([, z]) => !onLine(sc.x, z, 1)), u.id + ' walking');
+    if (sc.mate) assert(!onLine(sc.mate.x, sc.mate.z, 1), u.id + ' partner');
+    if (sc.other) assert(!onLine(sc.other.x, sc.other.z, -1), u.id + ' across the net');
+    if (u.serve) {
+      assert(sc.z < -P.SHORT && sc.x !== 0, u.id + ' serves from a service court');
+      if (sc.other) assert(sc.other.z > P.SHORT && sc.other.x * sc.x < 0, u.id + ' receiver stands diagonally');
+    }
+  }
+  const r = P.random(5);
+  for (let i = 0; i < 40; i++) {
+    for (const c of all) {
+      const st = P.stage(c, r);
+      for (const g of st.far) assert(!onLine(g[0], g[1], 1), 'far ' + g);
+      for (const g of st.near) assert(!onLine(g[0], g[1], -1), 'near ' + g);
+    }
+  }
+});
+test('the geese wear class members\' names: four different people a card, each a woman or a man', () => {
+  assert.strictEqual(new Set(P.PEOPLE.map((x) => x.n)).size, P.PEOPLE.length);
+  assert(P.PEOPLE.every((x) => typeof x.f === 'boolean' && x.n.length <= 12));
+  const r = P.random(9), seen = new Set();
+  for (let i = 0; i < 200; i++) {
+    const cast = P.cast(4, r);
+    assert.strictEqual(new Set(cast.map((x) => x.n)).size, 4);
+    cast.forEach((x) => seen.add(x.n));
+  }
+  assert.strictEqual(seen.size, P.PEOPLE.length);
 });
 test('the match: first to 15, two clear from 14-all, and 21 ends it', () => {
   assert.strictEqual(P.winner(14, 3), null);
