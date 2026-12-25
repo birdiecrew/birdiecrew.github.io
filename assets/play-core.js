@@ -128,8 +128,8 @@
     return { type: 'side', score: score, call: even ? 'right' : 'left', why: even ? 'Điểm chẵn: giao bên phải' : 'Điểm lẻ: giao bên trái' };
   };
 
-  /* an endless deck. Every ten cards hold three line calls, three faults, two replays, one fair shot and one serve of your own;
-     no acted moment repeats until all of its sort have been seen. next() is told whether you are serving, and your score. */
+  /* an endless deck. Every ten cards hold three line calls, three faults, two replays, one fair shot and one serve question;
+     no acted moment repeats until all of its sort have been seen. The serve question asks about a score of its own, not the match score. */
   P.game = function (rnd) {
     var bags = {}, queue = ['line'], last = '';
     function draw(name, source) {
@@ -150,13 +150,12 @@
       return { type: 'scene', scene: u.id, serve: u.serve, call: u.call, why: u.why };
     }
     return {
-      next: function (serving, score, only) {
+      next: function (only) {
         if (!queue.length) refill();
         var type = queue.shift();
         if (only) type = only;
         last = type;
-        /* only you know which side you are on, so this card waits for your own serve */
-        if (type === 'side') return serving ? P.sideCard(score) : acted('ok');
+        if (type === 'side') return P.sideCard(Math.floor(rnd() * 21));                 /* any score a server can have */
         if (type === 'line') {
           var kind = draw('kinds', P.KINDS_IN.concat(P.KINDS_OUT)), c = P.card(kind, rnd);
           return { type: 'line', court: c, call: c.in ? 'ok' : 'out', why: P.why(c) };
@@ -191,11 +190,11 @@
 
   /* A line call is played out, so the player sees what it is instead of being told: two a side is doubles;
      a serve is held, then tapped from below to the receiver diagonally across; a rally goes back and forth first.
-     Positions are [x, z] with x from the middle of the court and z from the net; the geese have z < 0.
+     Positions are [x, z] with x from the middle of the court and z from the net. Both sides are geese: the far side has z < 0.
      Nobody stands close to the spot being judged. */
   P.CLEAR = 1.4;
-  P.gooseRacket = function (g) { return [g[0] + 0.82, 1.35, g[1] + 0.35]; };
-  P.yourRacket = function (y) { return [y[0] + 0.6, 1.5, y[1] - 0.4]; };
+  P.farRacket = function (g) { return [g[0] + 0.82, 1.35, g[1] + 0.35]; };
+  P.nearRacket = function (g) { return [g[0] - 0.82, 1.35, g[1] - 0.35]; };          /* the same goose, facing the other way */
   P.stage = function (c, rnd) {
     var spot = [c.x - P.WIDTH / 2, 0.075, c.y];
     var far = function (p) { return Math.hypot(p[0] - spot[0], p[1] - spot[2]); };
@@ -206,25 +205,25 @@
     var st = { serve: c.serve, doubles: c.doubles, spot: spot };
     if (c.serve) {
       var s = c.box === 'L' ? -1 : 1;                 /* the side of the box being served to */
-      st.geese = [[-s * 1.3, -2.6]];
-      st.you = [pick([[s * 1.5, 3.1], [s * 1.9, 4.4], [s * 0.7, 4.7], [s * 0.6, 2.4], [s * 2.3, 2.5]], [])];
+      st.far = [[-s * 1.3, -2.6]];
+      st.near = [pick([[s * 1.5, 3.1], [s * 1.9, 4.4], [s * 0.7, 4.7], [s * 0.6, 2.4], [s * 2.3, 2.5]], [])];
       if (c.doubles) {
-        st.geese.push([-s * 1.1, -4.7]);
-        st.you.push(pick([[s * 1.4, 5.5], [s * 0.6, 5.7], [s * 2.3, 5.4], [s * 2.4, 3.8], [s * 0.4, 3.9]], st.you));
+        st.far.push([-s * 1.1, -4.7]);
+        st.near.push(pick([[s * 1.4, 5.5], [s * 0.6, 5.7], [s * 2.3, 5.4], [s * 2.4, 3.8], [s * 0.4, 3.9]], st.near));
       }
-      var from = [st.geese[0][0] + 0.12, 0.9, st.geese[0][1] + 0.55];
-      st.segs = [{ t0: 1, t1: 2.2, by: ['goose', 0], from: from, to: spot, high: 1.6 }];
+      var from = [st.far[0][0] + 0.12, 0.9, st.far[0][1] + 0.55];
+      st.segs = [{ t0: 1, t1: 2.2, by: ['far', 0], from: from, to: spot, high: 1.6 }];
     } else {
-      st.geese = c.doubles ? [[1.5, -3], [-1.5, -4.3]] : [[rnd() < 0.5 ? 0.6 : -0.9, -3.5]];
+      st.far = c.doubles ? [[1.5, -3], [-1.5, -4.3]] : [[rnd() < 0.5 ? 0.6 : -0.9, -3.5]];
       var places = shuffle([[1.5, 3.4], [-1.5, 3.4], [0, 3.8], [1.8, 5.2], [-1.8, 5.2]], rnd).concat([[0, 2], [0, 5.6], [2, 1.7], [-2, 1.7]]);
-      st.you = [pick(places, [])];
-      if (c.doubles) st.you.push(pick(places, st.you));
+      st.near = [pick(places, [])];
+      if (c.doubles) st.near.push(pick(places, st.near));
       var last = c.doubles ? 1 : 0;
-      var smash = [st.geese[last][0] + 0.6, 2.2, st.geese[last][1] + 0.5];
+      var smash = [st.far[last][0] + 0.6, 2.2, st.far[last][1] + 0.5];
       st.segs = [
-        { t0: 0, t1: 0.75, by: ['goose', 0], from: P.gooseRacket(st.geese[0]), to: P.yourRacket(st.you[0]), high: 1.9 },
-        { t0: 0.75, t1: 1.55, by: ['you', 0], from: P.yourRacket(st.you[0]), to: smash, high: 1.9 },
-        { t0: 1.55, t1: 2.4, by: ['goose', last], from: smash, to: spot, high: 0.5 }
+        { t0: 0, t1: 0.75, by: ['far', 0], from: P.farRacket(st.far[0]), to: P.nearRacket(st.near[0]), high: 1.9 },
+        { t0: 0.75, t1: 1.55, by: ['near', 0], from: P.nearRacket(st.near[0]), to: smash, high: 1.9 },
+        { t0: 1.55, t1: 2.4, by: ['far', last], from: smash, to: spot, high: 0.5 }
       ];
     }
     st.land = st.segs[st.segs.length - 1].t1;

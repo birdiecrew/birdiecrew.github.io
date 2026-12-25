@@ -22,6 +22,13 @@
     return new Float32Array([r00 * sx, r10 * sx, r20 * sx, 0, r01 * sy, r11 * sy, r21 * sy, 0, r02 * sz, r12 * sz, r22 * sz, 0, x, y, z, 1]);
   }
   /* a unit shape along y, stretched from point a to point b */
+  /* the same shape turned half way round the upright line through c = [x, z] */
+  function aboutFace(m, c) {
+    var o = new Float32Array(m);
+    for (var i = 0; i < 4; i++) { o[i * 4] = -m[i * 4]; o[i * 4 + 2] = -m[i * 4 + 2]; }
+    o[12] += 2 * c[0]; o[14] += 2 * c[1];
+    return o;
+  }
   function between(a, b, r, r2) {
     var d = sub(b, a), len = Math.hypot(d[0], d[1], d[2]) || 0.001, up = norm(d);
     var side = norm(cross(up, Math.abs(up[2]) > 0.95 ? [1, 0, 0] : [0, 0, 1])), fwd = cross(side, up);
@@ -175,6 +182,7 @@
     /* queue one shape; see-through ones are drawn last. R.ink outlines what is queued while it is set */
     R.draw = function (shape, matrix, color, o) {
       o = o || {};
+      if (R.about) matrix = aboutFace(matrix, R.about);
       var see = o.alpha !== undefined || o.see || o.add;
       (see ? clear : solid).push([shape, matrix, color, o, see || o.flat || o.tex || o.receive ? 0 : o.ink !== undefined ? o.ink : R.ink]);
     };
@@ -281,7 +289,7 @@
   /* ---- the things on the court ---- */
   function hex(s) { return [parseInt(s.slice(1, 3), 16) / 255, parseInt(s.slice(3, 5), 16) / 255, parseInt(s.slice(5, 7), 16) / 255]; }
   var C = { white: hex('#fdfbf4'), cream: hex('#f1ead8'), orange: hex('#ff9f1c'), dorange: hex('#e07a0a'), black: hex('#1d1d22'), red: hex('#e5484d'),
-    skin: hex('#f2bd91'), hair: hex('#3a2a24'), shirt: hex('#2f6fed'), shorts: hex('#20305c'), shoe: hex('#f7f7f7'), mat: hex('#1f8a63'), mat2: hex('#177452'),
+    slate: hex('#c3cde0'), slate2: hex('#9eabc6'), blue: hex('#2f6fed'), mat: hex('#1f8a63'), mat2: hex('#177452'),
     pink: hex('#ff9aa8'), rose: hex('#ffd3e2'), rose2: hex('#f7bcd2'), bow: hex('#ff3d8b'), line: hex('#ffffff'), steel: hex('#cfd6e4'), yellow: hex('#ffd23f'), frame: hex('#ffcc00'), grip: hex('#2b2b30'), wall: hex('#232a44'), stand: hex('#343e63') };
   G.colors = C;
   G.hex = hex;
@@ -326,9 +334,6 @@
       g.beginPath(); g.arc(w / 2, w / 2, w / 2 - 2, 0, 7); g.clip();
       g.strokeStyle = 'rgba(255,255,255,.95)'; g.lineWidth = 2;
       for (var i = 6; i < w; i += 12) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, w); g.moveTo(0, i); g.lineTo(w, i); g.stroke(); }
-    });
-    tex.shirt = R.texture(128, 64, function (g, w, h) {
-      g.fillStyle = '#fff'; g.font = 'bold 46px Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('VM', w / 2, h / 2 + 2);
     });
     tex.flag = R.texture(64, 64, function (g, w, h) {
       g.fillStyle = '#da251d'; g.fillRect(0, 0, w, h); g.fillStyle = '#ffde00'; g.beginPath();
@@ -426,7 +431,11 @@
   /* the goose, facing +z. o: x, z, hop, lean (fall), flap, hand, head (racket), mad, honk, t (time) */
   G.goose = function (R, tex, o) {
     var x = o.x, z = o.z, h = o.hop || 0, lean = o.lean || 0, t = o.t || 0, lady = o.lady;
-    var coat = lady ? C.rose : C.white, shade = lady ? C.rose2 : C.cream;
+    var rival = o.rival, coat = rival ? C.slate : lady ? C.rose : C.white, shade = rival ? C.slate2 : lady ? C.rose2 : C.cream;
+    var band = rival ? C.blue : C.red, bow = rival ? C.blue : C.bow;
+    /* away: facing the other way. Hand and racket points are given where they are on court, so turn them back first */
+    var turn = function (p) { return o.away && p ? [2 * x - p[0], p[1], 2 * z - p[2]] : p; };
+    if (o.away) R.about = [x, z];
     /* a point of the body, tipped over sideways about the feet */
     function at(px, py, pz) { var c = Math.cos(lean), s = Math.sin(lean); return [x + px * c - py * s, Math.max(0.1, px * s + py * c) + h, z + pz]; }
     function ball(p, sx, sy, sz, col, ry, rx, rz) { R.draw('sphere', M(p[0], p[1], p[2], sx, sy, sz, ry || 0, rx || 0, (rz || 0) + lean), col); }
@@ -447,14 +456,14 @@
     ball(headAt, 0.21, 0.2, 0.21, coat);
     if (lady) {
       /* a big bow */
-      [-1, 1].forEach(function (s) { R.draw('cone', between([hx + s * 0.34, hy + 0.3, hz - 0.02], [hx, hy + 0.22, hz - 0.02], 0.15, 0.07), C.bow); });
-      R.draw('sphere', M(hx, hy + 0.22, hz - 0.02, 0.085, 0.085, 0.085), C.bow);
+      [-1, 1].forEach(function (s) { R.draw('cone', between([hx + s * 0.34, hy + 0.3, hz - 0.02], [hx, hy + 0.22, hz - 0.02], 0.15, 0.07), bow); });
+      R.draw('sphere', M(hx, hy + 0.22, hz - 0.02, 0.085, 0.085, 0.085), bow);
     } else {
       /* headband, with two ribbons flying */
-      R.draw('ring', M(hx, hy + 0.07, hz, 0.195, 0.195, 0.3, 0, Math.PI / 2 - 0.12, lean), C.red);
+      R.draw('ring', M(hx, hy + 0.07, hz, 0.195, 0.195, 0.3, 0, Math.PI / 2 - 0.12, lean), band);
       [-1, 1].forEach(function (s) {
         var f = Math.sin(t * 9 + s) * 0.05;
-        R.draw('box', between([hx + s * 0.04, hy + 0.07, hz - 0.19], [hx + s * 0.13 + f, hy - 0.04 + f, hz - 0.46], 0.075, 0.018), C.red);
+        R.draw('box', between([hx + s * 0.04, hy + 0.07, hz - 0.19], [hx + s * 0.13 + f, hy - 0.04 + f, hz - 0.46], 0.075, 0.018), band);
       });
     }
     /* beak, nostrils and cheeks */
@@ -495,44 +504,14 @@
     [0, 1, 2].forEach(function (k) {
       ball(at(-0.43 - flap * (0.1 + k * 0.04) - k * 0.02, 0.76 + flap * (0.2 + k * 0.07) - k * 0.085, -0.02 - k * 0.11), 0.075, 0.13 - k * 0.012, 0.3, k === 1 ? coat : shade, 0, -0.3 - k * 0.1, -0.2 - flap * 1.1);
     });
-    var hand = o.hand || at(0.6, 0.85, 0.2), head = o.head || at(0.82, 1.3, 0.3);
+    /* a wing held high: "wait!" */
+    if (o.wave) { R.draw('tube', between(at(-0.34, 0.85, 0), at(-0.55, 1.8, 0.05), 0.1, 0.06), shade); ball(at(-0.56, 1.86, 0.05), 0.11, 0.14, 0.07, shade); }
+    var hand = turn(o.hand) || at(0.6, 0.85, 0.2), head = turn(o.head) || at(0.82, 1.3, 0.3);
     R.draw('tube', between(at(0.34, 0.82, 0.05), hand, 0.1, 0.06), shade);
     ball(hand, 0.085, 0.07, 0.08, shade);
     racket(R, tex, hand, head);
     R.ink = 0;
-  };
-
-  /* you, seen from behind, facing -z. swing 0..1 */
-  G.player = function (R, tex, o) {
-    var x = o.x, z = o.z, y = o.hop || 0, s = o.swing || 0, shirt = o.mate ? C.bow : C.shirt;
-    G.shadow(R, x, z, 0.34, 0.18);
-    R.ink = 0.013;
-    [-0.13, 0.13].forEach(function (k) {
-      R.draw('tube', between([x + k * 1.3, y + 0.08, z], [x + k, y + 0.55, z], 0.07), C.skin);
-      R.draw('tube', between([x + k * 1.27, y + 0.11, z], [x + k * 1.2, y + 0.23, z], 0.075), C.white);
-      R.draw('sphere', M(x + k * 1.3, y + 0.07, z - 0.04, 0.1, 0.07, 0.15), C.shoe);
-      R.draw('sphere', M(x + k * 1.3, y + 0.075, z + 0.07, 0.07, 0.035, 0.05), C.red);
-    });
-    R.draw('sphere', M(x, y + 0.58, z, 0.23, 0.17, 0.18), C.shorts);
-    R.draw('sphere', M(x, y + 0.86, z, 0.25, 0.32, 0.18), shirt);
-    if (o.mate) {
-      R.draw('sphere', M(x, y + 1.36, z + 0.29, 0.09, 0.09, 0.09), C.hair);
-      R.draw('cone', between([x, y + 1.34, z + 0.29], [x, y + 0.99, z + 0.36], 0.09, 0.09), C.hair);
-    }
-    R.draw('wall', M(x, y + 0.92, z + 0.19, 0.3, 0.15, 1), [1, 1, 1], { tex: tex.shirt, flat: 1, see: 1 });
-    R.draw('sphere', M(x, y + 1.34, z, 0.23, 0.23, 0.23), C.skin);
-    R.draw('sphere', M(x, y + 1.39, z + 0.03, 0.245, 0.215, 0.245), C.hair);
-    [-1, 1].forEach(function (k) { R.draw('sphere', M(x + k * 0.235, y + 1.32, z, 0.045, 0.065, 0.04), C.skin); });
-    R.draw('ring', M(x, y + 1.41, z + 0.03, 0.245, 0.245, 0.28, 0, Math.PI / 2), o.mate ? C.yellow : C.red);
-    /* the free hand, or raised high: "wait!" */
-    var free = o.wave ? [x - 0.42, y + 1.82, z - 0.05] : [x - 0.45, y + 0.8 + s * 0.3, z - 0.15];
-    R.draw('tube', between([x - 0.2, y + 1.02, z], free, 0.055), o.wave ? C.skin : shirt);
-    R.draw('sphere', M(free[0], free[1], free[2], o.wave ? 0.11 : 0.07, o.wave ? 0.13 : 0.07, 0.07), C.skin);
-    var hand = [x + 0.4 - s * 0.25, y + 0.85 + s * 0.55, z - 0.1 - s * 0.35];
-    R.draw('tube', between([x + 0.2, y + 1.02, z], hand, 0.06), shirt);
-    R.draw('sphere', M(hand[0], hand[1], hand[2], 0.07, 0.07, 0.07), C.skin);
-    racket(R, tex, hand, [hand[0] + 0.25 - s * 0.45, hand[1] + 0.45 - s * 0.15, hand[2] - s * 0.5]);
-    R.ink = 0;
+    R.about = null;
   };
 
   /* a shuttle at p, cork first along dir */

@@ -37,7 +37,7 @@
   function level() { return S.level || 1; }
   function tune() { A.mode(S.mode === 'intro' ? 'menu' : fever() ? 'fever' : 'play', level()); }
   var goose = { x: 0, z: -1.6, tx: 0, tz: -1.6, fallAt: -9, winAt: -9 };
-  var me = { x: 0, tx: 0, z: 4.7, swingAt: -9 };
+  var server = { x: 0, tx: 0 };                          /* the goose that walks to its service court */
   var cam = { p: [3.5, 2.6, 4.2], t: [0, 0.9, -1.4] }, lift = 0.1, aside = 0;
 
   function lerp(a, b, k) { return a + (b - a) * k; }
@@ -53,16 +53,15 @@
 
   /* ---- the screen on top of the 3d court ---- */
   app.innerHTML = '<div class="g-shade" aria-hidden="true"></div><div class="g-top" id="top" hidden></div><div class="g-toast" id="toast" aria-live="polite"></div><div class="g-tag" id="tag" hidden>1,15 m</div>' +
-    '<div class="g-name me" id="nameMe" hidden>BẠN</div><div class="g-name" id="nameGoose" hidden>NGỖNG</div>' +
     '<div class="g-loupe" id="loupe" hidden><button type="button" class="g-replay" data-act="replay" aria-label="Xem lại">↻</button></div>' +
     '<div class="g-say" id="say" hidden></div><div class="g-flash" id="flash" aria-hidden="true"></div><div class="g-float" id="float" aria-hidden="true"></div>' +
     '<div class="g-card" id="card"></div><button class="g-mute" id="mute" type="button" aria-label="Âm thanh"></button><button class="g-mute g-tune" id="tune" type="button" aria-label="Nhạc">🎵</button>';
   var $ = function (id) { return document.getElementById(id); };
-  var card = $('card'), top_ = $('top'), toast = $('toast'), tag = $('tag'), mute = $('mute'), nameMe = $('nameMe'), nameGoose = $('nameGoose'), loupe = $('loupe');
+  var card = $('card'), top_ = $('top'), toast = $('toast'), tag = $('tag'), mute = $('mute'), loupe = $('loupe');
   var speech = $('say'), flash = $('flash'), float_ = $('float'), tuneBtn = $('tune');
   /* start a CSS animation again from the beginning */
   function again(el, cls) { el.className = cls; void el.offsetWidth; el.className = cls + ' show'; }
-  /* who is who: a name floating over a character, or nothing */
+  /* something floating over a spot on court, or nothing */
   function name(el, at) {
     el.hidden = !at;
     if (!at) return;
@@ -74,7 +73,7 @@
   function say(text, kind) { toast.textContent = text; toast.className = 'g-toast'; void toast.offsetWidth; toast.className = 'g-toast show ' + (kind || ''); }
 
   function hud() {
-    top_.innerHTML = '<div class="g-match" aria-label="Bạn ' + S.you + ', Ngỗng ' + S.goose + '"><span>BẠN</span><b>' + S.you + '</b><i>–</i><b>' + S.goose + '</b><span>NGỖNG</span></div>' +
+    top_.innerHTML = '<div class="g-match" aria-label="Trọng tài ' + S.you + ', Ngỗng ' + S.goose + '"><span>TRỌNG TÀI</span><b>' + S.you + '</b><i>–</i><b>' + S.goose + '</b><span>NGỖNG</span></div>' +
       '<div class="g-score">' + S.score + (S.streak >= 4 ? '<small>x' + P.multiplier(S.streak) + ' 🔥' + S.streak + '</small>' : S.streak > 1 ? '<small>🔥' + S.streak + '</small>' : '') + '</div>';
   }
 
@@ -90,7 +89,7 @@
     card.className = 'g-card ask';
     card.style.transform = '';
     card.innerHTML = '<div class="g-time"><i id="bar"></i></div>' +
-      (q.type === 'side' ? '<div class="g-board"><span>BẠN GIAO · ĐIỂM</span><b>' + q.score + '</b></div><div class="g-q">Đứng giao bên nào?</div>' + buttons(SIDES)
+      (q.type === 'side' ? '<div class="g-board"><span>NẾU NGỖNG CÓ</span><b>' + q.score + '</b><span>ĐIỂM</span></div><div class="g-q">Đứng giao bên nào?</div>' + buttons(SIDES)
         : '<div class="g-q"><span class="w-see">👀 Xem kỹ…</span><span class="w-call">Trọng tài gọi gì?</span></div>' + buttons(CALLS)) +
       '<div class="g-stamp" id="stamp"></div>';
   }
@@ -120,13 +119,13 @@
     view++;
     week = P.week(new Date());                             /* a page left open over Sunday night moves on */
     var rnd = P.random(seed || (Date.now() % 2147483647));
-    S = { mode: 'ask', rnd: rnd, game: P.game(rnd), you: 0, goose: 0, serving: true, score: 0, streak: 0, hits: 0, turn: 0, level: 1 };
+    S = { mode: 'ask', rnd: rnd, game: P.game(rnd), you: 0, goose: 0, score: 0, streak: 0, hits: 0, turn: 0, level: 1 };
     top_.hidden = false;
     bits = []; trail = [];
     nextCard();
   }
   function nextCard() {
-    var q = S.q = S.game.next(S.serving, S.you, only), sc = q.type === 'scene' ? SCENES[q.scene] : null;
+    var q = S.q = S.game.next(only), sc = q.type === 'scene' ? SCENES[q.scene] : null;
     S.t0 = clock; S.answered = null; S.beeped = false;
     S.total = P.seconds(q.type, S.turn++);
     S.stage = q.type === 'line' ? P.stage(q.court, S.rnd) : null;
@@ -136,11 +135,11 @@
     hud(); tune();
     bubble = null;
     goose.fallAt = goose.winAt = -9;
-    if (S.stage) { goose.tx = S.stage.geese[0][0]; goose.tz = S.stage.geese[0][1]; }
+    if (S.stage) { goose.tx = S.stage.far[0][0]; goose.tz = S.stage.far[0][1]; }
     else if (sc) { goose.tx = sc.x; goose.tz = sc.z; }
     else { goose.tx = 0; goose.tz = -3.4; }
     goose.x = goose.tx; goose.z = goose.tz;
-    me.x = me.tx = 0;
+    server.x = server.tx = 0;
     showCard();
     if (S.wait) card.classList.add('waiting');
   }
@@ -151,15 +150,15 @@
     if (!timedOut && (q.type === 'side') !== (call === 'left' || call === 'right')) return;
     var right = !timedOut && call === q.call, left = 1 - (clock - S.t0 - S.wait) / S.total, point = P.point(q, right), was = S.score;
     S.mode = 'reveal'; S.at = clock; S.answered = right; S.showoff = false;
-    if (q.type === 'side') me.tx = q.call === 'right' ? 1.3 : -1.3;
-    if (point) { S[point]++; S.serving = point === 'you'; }
+    if (q.type === 'side') server.tx = q.call === 'right' ? 1.3 : -1.3;
+    if (point) S[point]++;
     S.over = P.winner(S.you, S.goose);
     var news = '';
     if (point && !S.rested && Math.max(S.you, S.goose) === 8) { S.rested = true; news = '🥤 Nghỉ giữa ván'; }
     if (point && !S.over && S.you === S.goose && S.you >= 14) news = S.you === 20 ? '20 đều! Quả quyết định' : S.you + ' đều! Cách 2 mới thắng';
     if (right) {
       S.streak++; S.hits++; S.score += P.points(S.streak, left);
-      cheer = 1.6; me.swingAt = clock; shake = calm ? 0 : 0.5; punch = calm ? 0 : 1;
+      cheer = 1.6; shake = calm ? 0 : 0.5; punch = calm ? 0 : 1;
       if (point === 'you') { goose.fallAt = clock + 0.45; plucked = false; }
       sfx.hit(); sfx.good(S.streak); sfx.cheer();
       if (P.level(S.hits) > S.level) {
@@ -182,7 +181,7 @@
     if (!calm) again(flash, 'g-flash ' + (right ? 'good' : 'bad'));
     if (right) {
       /* the points just won, rising from where the goose is */
-      var at = R.project([S.stage ? S.stage.geese[0][0] : goose.x, 1.2, S.stage ? S.stage.geese[0][1] : goose.z]);
+      var at = R.project([S.stage ? S.stage.far[0][0] : goose.x, 1.2, S.stage ? S.stage.far[0][1] : goose.z]);
       float_.textContent = '+' + (S.score - was);
       float_.style.left = Math.max(50, Math.min(canvas.clientWidth - 50, at[0])) + 'px';
       float_.style.top = Math.max(120, Math.min(canvas.clientHeight * 0.6, at[1])) + 'px';
@@ -308,7 +307,7 @@
   function closeUp() {
     var st = S.stage, t2 = clock - (S.replayAt === null ? S.t0 : S.replayAt);
     if (st.serve && t2 < st.segs[0].t0 + 0.3) {
-      var g = st.geese[0], side = g[0] < 0 ? 1 : -1;
+      var g = st.far[0], side = g[0] < 0 ? 1 : -1;
       return { server: true, fov: 0.6, cam: { p: [g[0] + side * 2.7, 2, g[1] + 3.3], t: [g[0] + 0.15, 0.95, g[1] + 0.3] } };
     }
     if (clock - S.t0 < S.wait) return null;
@@ -319,7 +318,7 @@
     var q = S.q, mode = S.mode, want, i;
     var g = { x: goose.x, z: goose.z, hop: 0, lean: 0, flap: 0 }, netShake = 0, inPlay = mode === 'ask' || mode === 'reveal';
     var fault = inPlay && q.type === 'scene', call = inPlay && q.type === 'line', side = inPlay && q.type === 'side';
-    var youAt = null, sceneSay = null;                       /* where you stand in an acted moment, and anything said in it */
+    var sceneSay = null;                                     /* anything said in an acted moment */
     cheer = Math.max(0, cheer - dt); shake = Math.max(0, shake - dt); punch = Math.max(0, punch - dt * 2.2);
     var hot = fever(), look_ = MOODS[(mode === 'ask' || mode === 'reveal') ? level() - 1 : 0];
     var mood = { mat: look_.mat, edge: look_.edge, wall: look_.wall, party: hot && !calm ? 1 : 0 };
@@ -330,7 +329,7 @@
     app.classList.toggle('fever', hot);
     var dress = function (o) {
       var l = mode === 'ask' || mode === 'reveal' ? level() : 1;
-      if (!o.lady) { o.shades = l === 2 || l === 4; o.crown = l >= 3; o.cape = l >= 4; }
+      if (!o.lady && !o.rival) { o.shades = l === 2 || l === 4; o.crown = l >= 3; o.cape = l >= 4; }
       return o;
     };
     goose.x = lerp(goose.x, goose.tx, 1 - Math.exp(-dt * 6)); goose.z = lerp(goose.z, goose.tz, 1 - Math.exp(-dt * 6));
@@ -345,6 +344,7 @@
     } else if (fault) {
       var sc = SCENES[q.scene], t = (clock - S.t0) % LOOP, now = sceneAt(sc, t), then = sceneAt(sc, t + 0.03);
       var v = sc.view;                                       /* from the side, so the net and the heights can be judged */
+      if (sc.other) v = [v[0], (sc.z + sc.other.z) / 2, v[2]];   /* two geese in the picture: look between them */
       want = { p: [sc.x + v[2], v[0] + 0.8, v[1] + v[2] * 0.08 + (sc.turn || 0)], t: [sc.x + 0.3, v[0], v[1]] };
       var hop = sc.jump ? sc.jump * ease((t - 0.8) / 0.45) * (1 - ease((t - 2) / 0.4)) : 0;
       g = { x: goose.x = sc.x, z: goose.z = sc.walk ? V.walkAt(sc, t) : sc.z, hand: now.h, head: now.r, hop: hop, flap: 0 };
@@ -359,10 +359,16 @@
         var m = V.mateAt(sc.mate.keys, t);
         G.goose(R, tex, { x: sc.mate.x, z: sc.mate.z, lady: true, hand: m.h, head: m.r, t: clock + 1.3 });
       }
-      if (sc.you) {
-        var sw0 = sc.you.swing === undefined ? -1 : t - sc.you.swing + 0.15, swung = sw0 > 0 && sw0 < 0.45 ? Math.sin(sw0 / 0.45 * Math.PI) : 0;
-        youAt = [sc.you.x, 1.85, sc.you.z];
-        G.player(R, tex, { x: sc.you.x, z: sc.you.z, swing: swung, hop: swung * 0.2, wave: !!sc.you.wave && t > sc.you.wave[0] && t < sc.you.wave[1] });
+      if (sc.other) {
+        /* the goose across the net: it swings through the shuttle, or holds up a wing */
+        var o2 = { x: sc.other.x, z: sc.other.z, away: true, rival: true, t: clock + 0.7 };
+        if (sc.other.swing !== undefined) {
+          var u2 = ease((t - sc.other.swing + 0.2) / 0.3) * (1 - ease((t - sc.other.swing - 0.25) / 0.3)), meet = sceneAt(sc, sc.other.swing).s;
+          o2.head = mix([o2.x - 0.82, 1.3, o2.z - 0.3], meet, u2);
+          o2.hand = mix([o2.x - 0.6, 0.85, o2.z - 0.2], [(o2.x - 0.34 + meet[0]) / 2, (0.85 + meet[1]) / 2, (o2.z + meet[2]) / 2], u2);
+        }
+        if (sc.other.wave) o2.wave = t > sc.other.wave[0] && t < sc.other.wave[1];
+        G.goose(R, tex, o2);
       }
       if (sc.stray && t > sc.stray[0]) {
         /* somebody else's shuttle, in from the next court */
@@ -371,7 +377,7 @@
         G.shuttle(R, sp0, sk < 1 ? [sp1[0] - sp0[0], sp1[1] - sp0[1], sp1[2] - sp0[2]] : [1, -0.1, 0.3], 1.6);
         R.draw('ring', G.M(sp0[0], 0.012, sp0[2], 0.24, 0.24, 0.02, 0, Math.PI / 2), G.colors.yellow, { flat: 1 });
       }
-      if (sc.say && t > sc.say[0] && t < sc.say[1]) sceneSay = { text: sc.say[2], at: sc.say[3] === 'you' ? [sc.you.x, 2.05, sc.you.z] : [g.x, 2.1, g.z] };
+      if (sc.say && t > sc.say[0] && t < sc.say[1]) sceneSay = { text: sc.say[2], at: sc.say[3] === 'other' ? [sc.other.x, 2.15, sc.other.z] : [g.x, 2.1, g.z] };
       if (sc.line) R.draw('box', G.M(sc.x + 0.74, 2.15, 0, 0.015, 1.15, 0.015), [1, 1, 1], { flat: 1, alpha: 0.7 });     /* the net, carried up */
       if (sc.extra === 'ceiling') {
         /* the roof beams, low enough to be seen */
@@ -430,10 +436,10 @@
       want = { p: [0, 8.4, 13.8], t: [0, 0, 0.6] };
 
       var down2 = clock - goose.fallAt, up2 = clock - goose.winAt;
-      st.geese.forEach(function (at, n) {
+      st.far.forEach(function (at, n) {
         var o = { x: at[0], z: at[1], lady: n === 1, t: clock + n * 1.3, hop: Math.abs(Math.sin(clock * 4 + n)) * 0.03, flap: 0 };
         var hit = null;
-        st.segs.forEach(function (sg) { if (sg.by[0] === 'goose' && sg.by[1] === n && t2 >= sg.t0 - 0.25) hit = sg; });
+        st.segs.forEach(function (sg) { if (sg.by[0] === 'far' && sg.by[1] === n && t2 >= sg.t0 - 0.25) hit = sg; });
         if (st.serve && n === 0) {
           /* racket low, then a tap from below */
           var u = ease((t2 - st.segs[0].t0 + 0.2) / 0.4);
@@ -448,24 +454,29 @@
         if (up2 >= 0 && up2 < 30) { o.hop = Math.abs(Math.sin(up2 * 9 + n)) * 0.4; o.flap = Math.max(0, Math.sin(up2 * 18)); o.honk = (up2 % 0.7) < 0.35; o.mad = false; o.head = o.hand = null; }
         G.goose(R, tex, dress(o));
       });
-      st.you.forEach(function (at, n) {
-        var swung = 0;
-        st.segs.forEach(function (sg) { if (sg.by[0] === 'you' && sg.by[1] === n) { var d = t2 - sg.t0 + 0.15; if (d > 0 && d < 0.45) swung = Math.sin(d / 0.45 * Math.PI); } });
-        G.player(R, tex, { x: at[0], z: at[1], mate: n === 1, swing: swung, hop: swung * 0.2 });
+      st.near.forEach(function (at, n) {
+        var o = { x: at[0], z: at[1], away: true, rival: true, lady: n === 1, t: clock + 2 + n * 1.3, hop: Math.abs(Math.sin(clock * 4 + n + 2)) * 0.03 };
+        st.segs.forEach(function (sg) {
+          if (sg.by[0] !== 'near' || sg.by[1] !== n || t2 < sg.t0 - 0.25 || t2 > sg.t0 + 0.6) return;
+          var v = ease((t2 - sg.t0 + 0.2) / 0.35);
+          o.head = mix([at[0] - 0.9, 2.1, at[1] + 0.35], [at[0] - 0.55, 1.7, at[1] - 0.65], v);
+          o.hand = mix([at[0] - 0.55, 1.2, at[1] + 0.05], [at[0] - 0.55, 1.15, at[1] - 0.3], v);
+        });
+        G.goose(R, tex, o);
       });
       S.shuttle = null;
     } else {
-      /* your serve: you walk to the box you chose, and the right one lights up */
-      me.x = lerp(me.x, me.tx, 1 - Math.exp(-dt * 5));
-      youAt = [me.x, 1.85, 4.2];
+      /* a serve: the goose walks to the box you chose, and the right one lights up */
+      server.x = lerp(server.x, server.tx, 1 - Math.exp(-dt * 5));
       want = { p: [0, 4.6, 10.8], t: [0, 1.0, 0] };
-      G.player(R, tex, { x: me.x, z: 4.2 });
-      G.shuttle(R, [me.x - 0.46, 1.0 + Math.sin(clock * 3) * 0.02, 4.0], [0, -1, 0.1], 1.5);
+      G.goose(R, tex, dress({ x: server.x, z: 4.2, away: true, t: clock, hop: Math.abs(server.tx - server.x) > 0.05 ? Math.abs(Math.sin(clock * 12)) * 0.12 : 0 }));
+      G.shuttle(R, [server.x + 0.55, 1.0 + Math.sin(clock * 3) * 0.02, 3.6], [0, -1, 0.1], 1.5);
       if (mode === 'reveal') R.draw('plane', G.M((q.call === 'right' ? 1 : -1) * 1.3, 0.007, 4.34, 2.55, 1, 4.68), G.colors.yellow, { flat: 1, alpha: 0.4 });
     }
 
     /* the goose reacts */
     if (side) {
+      g.rival = true;                                       /* across the net from the server */
       g.x = goose.x; g.z = goose.z; g.hop = Math.abs(Math.sin(clock * 5)) * 0.05; g.flap = Math.max(0, Math.sin(clock * 5)) * 0.4;
       var fell = clock - goose.fallAt, won = clock - goose.winAt;
       if (fell >= 0 && !plucked) { plucked = true; pluck(); }
@@ -476,7 +487,6 @@
     if (fault && mode === 'reveal') { g.mad = !S.answered; if (!S.answered) g.honk = true; }
     g.t = clock;
     if (!call) G.goose(R, tex, dress(g));
-    if (mode === 'intro') G.player(R, tex, { x: 0, z: me.z });
 
     for (i = bits.length - 1; i >= 0; i--) {
       var b = bits[i];
@@ -498,14 +508,12 @@
 
     /* a new goose gets its close-up */
     if (S.showoff && mode === 'reveal') {
-      var gx = call ? S.stage.geese[0][0] : goose.x, gz = call ? S.stage.geese[0][1] : goose.z;
+      var gx = call ? S.stage.far[0][0] : goose.x, gz = call ? S.stage.far[0][1] : goose.z;
       want = { p: [gx + 1.1, 2.1, gz + 3.4], t: [gx, 1.15, gz] };
     }
     var posing = S.showoff && mode === 'reveal';
     var talking = bubble && clock >= bubble.from && clock < bubble.until && inPlay && !posing;
-    var words = talking ? { text: bubble.text, at: [call ? S.stage.geese[0][0] : g.x, level() >= 3 ? 2.2 : 2.05, call ? S.stage.geese[0][1] : g.z] } : posing ? null : sceneSay;
-    name(nameMe, posing ? null : call ? [S.stage.you[0][0], 1.85, S.stage.you[0][1]] : youAt && !(words && words === sceneSay && SCENES[q.scene].say[3] === 'you') ? youAt : null);
-    name(nameGoose, inPlay && !call && !words && !posing ? [g.x, 1.95, g.z] : null);
+    var words = talking ? { text: bubble.text, at: [call ? S.stage.far[0][0] : g.x, level() >= 3 ? 2.2 : 2.05, call ? S.stage.far[0][1] : g.z] } : posing ? null : sceneSay;
     if (words) speech.textContent = words.text;
     name(speech, words ? words.at : null);
 
