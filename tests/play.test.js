@@ -38,10 +38,10 @@ test('a shuttle is either on the middle of a line or clearly to one side of it',
   }
 });
 const V = require('../assets/play-scenes.js');
-const deal = (seed, n, serving, only) => { const g = P.game(P.random(seed)); return Array.from({ length: n }, (_, i) => g.next(serving, i % 15, only)); };
-test('every ten cards: three line calls, three faults, two replays, a fair shot and your serve; never the same sort twice running', () => {
+const deal = (seed, n, only) => { const g = P.game(P.random(seed)); return Array.from({ length: n }, () => g.next(only)); };
+test('every ten cards: three line calls, three faults, two replays, a fair shot and a serve; never the same sort twice running', () => {
   for (let s = 0; s < 100; s++) {
-    const cards = deal(s, 81, true), first = cards.shift();
+    const cards = deal(s, 81), first = cards.shift();
     assert.strictEqual(first.type, 'line', 'the first card is a line call');
     const sort = (c) => c.type === 'scene' ? c.call : c.type;
     for (let i = 0; i < 80; i += 10) assert.strictEqual(cards.slice(i, i + 10).map(sort).sort().join(), 'fault,fault,fault,let,let,line,line,line,ok,side');
@@ -50,16 +50,19 @@ test('every ten cards: three line calls, three faults, two replays, a fair shot 
     for (const c of cards) if (c.type === 'line') assert.strictEqual(c.call, c.court.in ? 'ok' : 'out');
   }
 });
-test('the serve card only comes while you are serving', () => {
-  for (let s = 0; s < 50; s++) assert(deal(s, 40, false).every((c) => c.type !== 'side'));
+test('the serve question asks about any score a server can have, even or odd', () => {
+  const scores = [];
+  for (let s = 0; s < 200; s++) for (const c of deal(s, 11)) if (c.type === 'side') { scores.push(c.score); assert.strictEqual(c.call, c.score % 2 ? 'left' : 'right'); }
+  assert.strictEqual(new Set(scores).size, 21);
+  assert(Math.min(...scores) === 0 && Math.max(...scores) === 20);
 });
 test('the same seed repeats a match; no moment repeats until all of its sort are seen', () => {
-  assert.deepStrictEqual(deal(3, 40, true), deal(3, 40, true));
+  assert.deepStrictEqual(deal(3, 40), deal(3, 40));
   for (const call of ['fault', 'ok', 'let']) {
     const n = P.SCENES.filter((u) => u.call === call).length;
-    assert.strictEqual(new Set(deal(5, n, true, call).map((c) => c.scene)).size, n, call);
+    assert.strictEqual(new Set(deal(5, n, call).map((c) => c.scene)).size, n, call);
   }
-  assert.deepStrictEqual(deal(1, 3, true, 'ceiling').map((c) => c.scene), ['ceiling', 'ceiling', 'ceiling']);
+  assert.deepStrictEqual(deal(1, 3, 'ceiling').map((c) => c.scene), ['ceiling', 'ceiling', 'ceiling']);
 });
 test('every acted moment names its law, explains itself in one short line, and has an animation to match', () => {
   assert.deepStrictEqual(P.SCENES.map((u) => u.id).sort(), Object.keys(V.SCENES).sort());
@@ -103,9 +106,9 @@ test('a line call is played out so it can be read without words: one or two a si
   const r = P.random(21);
   for (const c of all) {
     const st = P.stage(c, r), n = c.doubles ? 2 : 1;
-    assert(st.geese.length === n && st.you.length === n, 'players a side');
-    assert(st.geese.every((g) => g[1] < -P.SHORT) && st.you.every((y) => y[1] > 0 && Math.abs(y[0]) < P.WIDTH / 2), 'sides');
-    for (const p of st.geese.concat(st.you)) assert(Math.hypot(p[0] - st.spot[0], p[1] - st.spot[2]) >= 1.2, 'someone stands on the spot ' + JSON.stringify(c));
+    assert(st.far.length === n && st.near.length === n, 'players a side');
+    assert(st.far.every((g) => g[1] < -P.SHORT) && st.near.every((y) => y[1] > 0 && Math.abs(y[0]) < P.WIDTH / 2), 'sides');
+    for (const p of st.far.concat(st.near)) assert(Math.hypot(p[0] - st.spot[0], p[1] - st.spot[2]) >= 1.2, 'someone stands on the spot ' + JSON.stringify(c));
     const last = st.segs[st.segs.length - 1];
     assert.deepStrictEqual(last.to, st.spot);
     assert(st.land === last.t1 && st.segs.every((s, i) => s.t1 > s.t0 && (!i || s.t0 === st.segs[i - 1].t1)));
@@ -113,7 +116,7 @@ test('a line call is played out so it can be read without words: one or two a si
       const s = c.box === 'L' ? -1 : 1;
       assert(st.segs.length === 1 && st.segs[0].t0 >= 0.8, 'a serve waits, then one hit');
       assert(st.segs[0].from[1] < 1.15, 'served below 1.15 m');
-      assert(st.geese[0][0] * s < 0 && st.you[0][0] * s > 0 && st.you[0][1] > P.SHORT, 'server and receiver stand diagonally');
+      assert(st.far[0][0] * s < 0 && st.near[0][0] * s > 0 && st.near[0][1] > P.SHORT, 'server and receiver stand diagonally');
     } else assert(st.segs.length === 3 && st.segs[0].t0 === 0, 'a rally has exchanges first');
   }
 });
