@@ -58,7 +58,7 @@ assets/core.js        the rules: credits, cap, make-ups, timetable, fees
 assets/store.js       save file, working copy, cards, links, report
 assets/sample.js      the made-up sample class
 assets/admin*.js, student*.js, ui.js, *.css   screens and texts (Vietnamese and English)
-play/index.html       "Cầu Khó Đỡ", a 3D game, not linked from the other pages (assets/play*.js, play.css): one match against a goose with you as the umpire.
+play/index.html       "Cầu Khó Đỡ", a 3D game, not linked from the other pages (assets/play*.js, play.css): one match against a goose with you as the umpire. The geese wear class members' names (the list is in assets/play-core.js).
                       Every question is acted out on court; call it OK, fault, out or replay. The calls follow the latest BWF Laws of Badminton,
                       and each acted moment carries its Law number in assets/play-core.js
 board/                the weekly leaderboard: a small Google script and how to set it up (optional; off until its address is in assets/play-board.js)
