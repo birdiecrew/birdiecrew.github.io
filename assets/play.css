@@ -90,6 +90,8 @@ body { overflow: hidden; background: #171c33; font-family: Arial, Roboto, sans-s
 .g-list i { width: 28px; font-style: normal; text-align: center; }
 .g-list span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .g-list b { font-variant-numeric: tabular-nums; }
+.g-list small { font-size: .8rem; opacity: .65; white-space: nowrap; }
+.g-card p.g-note { margin: 4px 0 0; font-size: .9rem; font-weight: 400; opacity: .7; }
 .g-verdict { text-align: center; padding: 6px 2px; }
 .g-verdict em { display: block; font-style: normal; font-weight: 700; font-size: 1.35rem; margin-bottom: 4px; }
 .g-card.miss .g-verdict { margin-bottom: 8px; }

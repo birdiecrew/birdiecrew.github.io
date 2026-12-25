@@ -186,6 +186,8 @@ test('the script keeps one entry a phone a week, its best, and ranks them withou
   s.post(entry({ score: 1350, hits: 8, tries: 2 }));
   const down = s.post(entry({ score: 100, hits: 1, tries: 3 }));
   assert.deepStrictEqual([down.total, down.me.rank, down.me.score, s.props.size, JSON.parse(s.props.get('202652:p0123456789abcdef'))[3]], [2, 1, 1350, 2, 3]);
+  /* a match that did not beat the best still counts on the row, so the player can see it arrived */
+  assert.deepStrictEqual([down.me.tries, down.rows.map((r) => r.tries)], [3, [3, 1]]);
   assert(!JSON.stringify(s.get(202652, other)).includes('p0123456789abcdef'));
   assert.deepStrictEqual(s.get(202701, other).rows, [], 'a new week starts empty');
   assert.strictEqual(s.locks(), 0);
