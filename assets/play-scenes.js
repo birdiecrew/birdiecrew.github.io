@@ -87,17 +87,36 @@
       K(0, [0, 1.9, -1.65], [-0.2, 1.2, -1.45], [-0.2, 2.3, 1.2]), K(0.5, [-0.05, 1.8, -1.15], [-0.2, 1.2, -1.35], [-0.05, 1.8, -1.15]),
       K(1.8, [0.1, 1.5, -1.25], [-0.2, 1.1, -1.4], [-0.2, 1.5, 2.1], 1.0), K(2.5, [0.1, 1.5, -1.25], [-0.2, 1.1, -1.4], [-0.35, 0.08, 2.9], 0.1),
       K(3.0, [0.1, 1.5, -1.25], [-0.2, 1.1, -1.4], [-0.35, 0.08, 2.9])] },
-    notReady: { wait: 2.6, x: -0.9, z: -2.5, view: [1.2, -0.1, 9.4], turn: -7.5, hits: [1.2], other: { x: 0.8, z: 2.5, wave: [0, 3.4] }, say: [0.2, 3.2, 'Khoan đã!', 'other'], keys: [
+    /* the goose waves about at the net while the other one is hitting */
+    gesture: { off: 1.5, wait: 2.5, x: 0, z: -0.95, view: [1.3, 0, 6.6], turn: -3.6, hits: [0.6], dance: [1.0, 2.9], other: { x: 1.45, z: 1.5, swing: 1.75 }, keys: [
+      K(0, [0.9, 1.5, -1.2], [0.6, 1.1, -1.0], [0.5, 2.4, 1.6]), K(0.6, [0.75, 1.5, -0.55], [0.6, 1.1, -0.8], [0.75, 1.5, -0.55], 0.3),
+      K(1.1, [0.2, 2.45, -0.45], [0.45, 1.6, -0.7], [0.7, 2.2, 0.5]), K(1.4, [1.15, 2.4, -0.45], [0.75, 1.6, -0.7], [0.65, 2.1, 1.1]),
+      K(1.5, [0.8, 2.45, -0.45], [0.65, 1.6, -0.7], [0.6, 1.9, 1.3]), K(1.75, [0.2, 2.4, -0.45], [0.45, 1.6, -0.7], Z),
+      K(2.0, [1.15, 2.4, -0.45], [0.75, 1.6, -0.7], Z), K(2.25, [0.2, 2.4, -0.45], [0.45, 1.6, -0.7], Z), K(2.5, [1.15, 2.4, -0.45], [0.75, 1.6, -0.7], [0.55, 0.08, 1.9])] },
+    /* a racket held at the net, where the other goose's stroke has to follow the shuttle over */
+    netBlock: { off: 1.4, wait: 2.3, x: 0, z: -0.75, view: [1.45, 0.05, 6], turn: -3.8, hits: [0.6, 1.4], line: true, clash: [1.65, [0.75, 2.02, -0.06]], keys: [
+      K(0, [0.9, 1.5, -1.0], [0.6, 1.1, -0.8], [0.6, 2.2, 1.6]), K(0.6, [0.75, 1.4, -0.45], [0.6, 1.05, -0.65], [0.75, 1.4, -0.45], 0.3),
+      K(1.2, [0.75, 2.0, -0.1], [0.62, 1.4, -0.45], [0.75, 2.15, 0.2], 0.4), K(1.4, [0.75, 2.0, -0.1], [0.62, 1.4, -0.45], [0.75, 2.1, 0.35]),
+      K(3.0, [0.75, 2.0, -0.1], [0.62, 1.4, -0.45], [0.4, 0.08, -1.75])],
+      foe: { x: 1.55, z: 0.9, keys: [K(0, [0.75, 1.4, 0.6], [0.95, 0.9, 0.7], Z), K(0.9, [1.05, 2.5, 0.75], [1.15, 1.6, 0.85], Z),
+        K(1.4, [0.75, 2.15, 0.35], [1.0, 1.6, 0.65], Z), K(1.65, [0.75, 2.02, -0.04], [0.95, 1.55, 0.45], Z), K(3.7, [0.75, 2.02, -0.04], [0.95, 1.55, 0.45], Z)] } },
+    /* the racket goes under the net to the other goose's feet, and that goose has to jump out of the way */
+    underReach: { off: 1.7, wait: 2.4, x: 0, z: -0.95, view: [0.75, 0.1, 6.2], turn: -3.8, hits: [0.6], walk: [[0, -0.95], [0.8, -0.95], [1.4, -0.45], [3.7, -0.45]],
+      jolt: [1.4, 2.6], other: { x: 1.45, z: 1.0 }, keys: [
+      K(0, [0.9, 1.3, -1.1], [0.6, 1.0, -0.95], [0.5, 2.4, 1.6]), K(0.6, [0.75, 0.9, -0.5], [0.6, 0.85, -0.85], [0.75, 0.9, -0.5], 0.3),
+      K(1.0, [0.75, 0.45, -0.25], [0.6, 0.7, -0.65], [0.7, 2.1, 0.4]), K(1.4, [0.75, 0.25, 0.65], [0.6, 0.6, -0.1], [0.65, 2.5, 1.3]),
+      K(1.7, [0.75, 0.25, 0.7], [0.6, 0.6, -0.1], [0.6, 2.4, 1.6]), K(2.8, [0.75, 0.25, 0.7], [0.6, 0.6, -0.1], [0.5, 0.08, 2.4])] },
+    notReady: { wait: 2.6, x: -0.9, z: -2.5, view: [1.2, -0.1, 9.4], wide: true, hits: [1.2], other: { x: 0.8, z: 2.5, wave: [0, 3.5] }, keys: [     /* the receiver's wing stays up */
       K(0, [-0.2, 0.6, -2.7], [-0.25, 0.9, -2.35], [-0.35, 0.85, -1.95]), K(0.6, [0, 0.45, -2.85], [-0.2, 0.85, -2.45], [-0.35, 0.85, -1.95]),
       K(1.2, [-0.35, 0.85, -1.95], [-0.25, 1, -2.3], [-0.35, 0.85, -1.95]), K(1.7, [-0.4, 1.2, -1.85], [-0.25, 1.05, -2.25], [-0.2, 2.2, -0.1]),
       K(2.6, [-0.5, 1.3, -1.8], [-0.25, 1.1, -2.2], [0.3, 0.08, 2.1], 0.7), K(3.5, [-0.5, 1.3, -1.8], [-0.25, 1.1, -2.2], [0.3, 0.08, 2.1])] },
-    /* a long rally first: caught on the net is a let only after the serve has been returned */
-    netStuck: { wait: 3.7, loop: 5, x: -1, z: -1.55, view: [1.3, -0.2, 9.3], turn: -3.2, hits: [0.5, 1.3, 2.1, 2.9], shakeFrom: 3.5, other: { x: 0.8, z: 1.6, swing: [0.5, 2.1] }, keys: [
-      K(0, [-0.3, 1.2, -1.55], [-0.45, 1.0, -1.45], Z), K(0.8, [-0.3, 1.2, -1.55], [-0.45, 1.0, -1.45], Z), K(1.3, [-0.3, 1.5, -1.05], [-0.45, 1.1, -1.35], Z),
-      K(1.7, [-0.3, 1.2, -1.55], [-0.45, 1.0, -1.45], Z), K(2.4, [-0.3, 1.2, -1.55], [-0.45, 1.0, -1.45], Z), K(2.9, [-0.3, 1.5, -1.05], [-0.45, 1.1, -1.35], Z),
-      K(3.3, [-0.3, 1.6, -0.95], [-0.45, 1.1, -1.3], Z), K(5, [-0.3, 1.6, -0.95], [-0.45, 1.1, -1.3], Z)],
-      fly: [K(0, Z, Z, [-0.3, 2.0, -0.6]), K(0.5, Z, Z, [-0.3, 1.5, 1.2], 0.4), K(1.3, Z, Z, [-0.3, 1.5, -1.05], 1.1), K(2.1, Z, Z, [-0.3, 1.5, 1.2], 1.1),
-        K(2.9, Z, Z, [-0.3, 1.5, -1.05], 1.1), K(3.5, Z, Z, [-0.65, 1.6, 0], 0.45), K(5, Z, Z, [-0.65, 1.6, 0])] },
+    /* caught on the net is a let only after the serve has been returned: the serve, its return, then more of the rally */
+    netStuck: { wait: 3.1, loop: 4.4, x: -1, z: -1.55, view: [1.3, -0.2, 9.3], turn: -3.2, hits: [0.7, 1.5, 2.3], shakeFrom: 2.9, other: { x: 0.8, z: 1.6, swing: 1.5 }, keys: [
+      K(0, [-0.3, 1.2, -1.55], [-0.45, 1.0, -1.45], Z), K(0.7, [-0.3, 1.5, -1.05], [-0.45, 1.1, -1.35], Z), K(1.1, [-0.3, 1.2, -1.55], [-0.45, 1.0, -1.45], Z),
+      K(1.8, [-0.3, 1.2, -1.55], [-0.45, 1.0, -1.45], Z), K(2.3, [-0.3, 1.5, -1.05], [-0.45, 1.1, -1.35], Z), K(2.7, [-0.3, 1.6, -0.95], [-0.45, 1.1, -1.3], Z),
+      K(4.4, [-0.3, 1.6, -0.95], [-0.45, 1.1, -1.3], Z)],
+      fly: [K(0, Z, Z, [-0.3, 2.0, 1.2]), K(0.7, Z, Z, [-0.3, 1.5, -1.05], 0.9), K(1.5, Z, Z, [-0.3, 1.5, 1.2], 1.1), K(2.3, Z, Z, [-0.3, 1.5, -1.05], 1.1),
+        K(2.9, Z, Z, [-0.65, 1.6, 0], 0.45), K(4.4, Z, Z, [-0.65, 1.6, 0])] },
     broken: { wait: 2.3, x: -0.8, z: -1.55, view: [1.4, -0.8, 6.0], hits: [0.7, 1.45], breaks: 1.45, say: [1.9, 3.5, 'Ơ, rụng rồi!', 'goose'], keys: [
       K(0, [0, 2.1, -1.8], [-0.2, 1.3, -1.55], [-0.2, 2.4, 1.6]), K(0.7, [-0.05, 2.2, -1.1], [-0.2, 1.4, -1.4], [-0.05, 2.2, -1.1]),
       K(1.45, [0, 1.6, -0.9], [-0.2, 1.1, -1.3], [-0.2, 2.25, -0.2], 0.35), K(3.6, [0, 1.6, -0.9], [-0.2, 1.1, -1.3], [-0.3, 0.08, 1.2])] },
@@ -126,13 +145,70 @@
     if (sc.carry && t > sc.carry[0] && t < sc.carry[1]) now.s = [now.r[0], now.r[1] + 0.09, now.r[2]];      /* stays on the strings */
     return now;
   }
+  /* In play, a moment opens with the serve, and the return of that serve is where the moment's own time starts, so
+     nobody takes it for a serve. LEAD seconds: the server taps at TAP and the shuttle reaches the returner at LEAD.
+     The judged goose (z < 0) serves, unless the moment starts with the shuttle on its own side: then the other one does. */
+  var LEAD = 1.5, TAP = 0.45;
+  var WAIT = { x: 0.3, z: 1.4 };      /* where the other goose stands once the moment has started, so both stay in the picture */
+  var SERVE = { judged: [-0.9, -2.6], other: [0.9, 2.6] }, RECEIVE = { judged: [-0.9, -2.9], other: [0.9, 2.9] };     /* diagonal */
+  function go(a, b, k) { return [lerp(a[0], b[0], ease(k)), lerp(a[1], b[1], ease(k))]; }
+  /* a pose given relative to where the goose stands; d is the way it faces */
+  function by(p, d, x, y, z) { return [p[0] + d * x, y, p[1] + d * z]; }
+  /* the hand that serves from below, and the contact, which is under 1.15 m */
+  function serving(p, d, t) {
+    var u = ease((t - TAP + 0.2) / 0.4);
+    return { x: p[0], z: p[1], r: mix(by(p, d, 0.75, 0.5, -0.15), by(p, d, 0.55, 0.85, 0.55), u), h: mix(by(p, d, 0.55, 0.85, 0.05), by(p, d, 0.5, 0.95, 0.3), u) };
+  }
+  function iServe(sc) { return sceneAt(sc, 0).s[2] > 0; }
+  /* where the other goose stands to hit the shuttle at s: never with a foot on the short service line */
+  function returnSpot(s) {
+    var z = s[2] + 0.35;
+    return [Math.max(0.5, Math.min(2, s[0] + 0.82)), z > 1.9 && z < 2.35 ? 2.35 : z];
+  }
+  /* the shuttle and the judged goose during the opening rally, 0 <= t < LEAD */
+  function leadAt(sc, t) {
+    var mine = iServe(sc), first = sceneAt(sc, 0), from = mine ? SERVE.judged : SERVE.other, d = mine ? 1 : -1;
+    var tap = by(from, d, 0.55, 0.85, 0.55), u = Math.max(0, Math.min(1, (t - TAP) / (LEAD - TAP))), s = mix(tap, first.s, u);
+    s[1] += 4 * 0.8 * u * (1 - u);
+    /* from serving, or waiting to receive, to where the moment has it */
+    var start = mine ? SERVE.judged : RECEIVE.judged, k = (t - TAP) / (LEAD - TAP), p = go(start, [sc.x, sc.z], k);
+    var was = mine ? serving(SERVE.judged, 1, t) : { r: by(start, 1, 0.8, 1.5, -0.1), h: by(start, 1, 0.6, 1.05, 0) };
+    var rel = function (w, x0, z0) { return [w[0] - x0, w[1], w[2] - z0]; }, rest = mine ? serving(SERVE.judged, 1, Math.min(t, TAP + 0.2)) : was;
+    var r = mix(rel(rest.r, start[0], start[1]), rel(first.r, sc.x, sc.z), ease(k)), h = mix(rel(rest.h, start[0], start[1]), rel(first.h, sc.x, sc.z), ease(k));
+    return { s: s, a: { x: p[0], z: p[1], r: [p[0] + r[0], r[1], p[1] + r[2]], h: [p[0] + h[0], h[1], p[1] + h[2]] } };
+  }
+  /* the goose across the net, T seconds into a card that opens with `lead` seconds of rally (0 for a serve).
+     Without r and h it just holds its racket. */
+  function foeAt(sc, T, lead) {
+    var t = T - lead, mine = lead && iServe(sc), o = sc.foe || sc.other || (lead ? WAIT : {}), p, swings = [].concat(sc.other && sc.other.swing !== undefined ? sc.other.swing : []).map(function (x) { return x + lead; });
+    if (!lead) p = [o.x, o.z];
+    else if (!mine) {                                /* it serves, then moves to its place */
+      var home = [o.x, o.z];
+      if (T < TAP + 0.2) return serving(SERVE.other, -1, T);
+      p = go(SERVE.other, home, (T - TAP - 0.2) / (lead - TAP));
+    } else {                                         /* it returns the serve, then moves to its place */
+      var hit = returnSpot(sceneAt(sc, 0).s);
+      p = go(RECEIVE.other, hit, (T - TAP) / (lead - TAP));
+      if (t > 0.25) p = go(hit, [o.x, o.z], (t - 0.25) / 0.65);
+      swings.push(lead);
+    }
+    var now = { x: p[0], z: p[1] };
+    if (sc.foe && t > 0.35) { var key = at(sc.foe.keys, t); now.r = key.r; now.h = key.h; return now; }
+    if (swings.length) {
+      var w = swings.reduce(function (a, b) { return Math.abs(b - T) < Math.abs(a - T) ? b : a; });
+      var u = ease((T - w + 0.2) / 0.3) * (1 - ease((T - w - 0.25) / 0.3)), meet = sceneAt(sc, w - lead).s;
+      now.r = mix([p[0] - 0.82, 1.3, p[1] - 0.3], meet, u);
+      now.h = mix([p[0] - 0.6, 0.85, p[1] - 0.2], [(p[0] - 0.34 + meet[0]) / 2, (0.85 + meet[1]) / 2, (p[1] + meet[2]) / 2], u);
+    }
+    return now;
+  }
   /* a goose that walks: its z at time t */
   function walkAt(sc, t) {
     var w = sc.walk, i = 0;
     while (i < w.length - 2 && t > w[i + 1][0]) i++;
     return lerp(w[i][1], w[i + 1][1], ease((t - w[i][0]) / (w[i + 1][0] - w[i][0])));
   }
-  var api = { SCENES: SCENES, LOOP: 3.7, sceneAt: sceneAt, mateAt: at, walkAt: walkAt };
+  var api = { SCENES: SCENES, LOOP: 3.7, LEAD: LEAD, TAP: TAP, WAIT: WAIT, sceneAt: sceneAt, mateAt: at, walkAt: walkAt, leadAt: leadAt, foeAt: foeAt };
   root.PLAYSCENES = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -145,10 +145,12 @@
   function nextCard() {
     var q = S.q = S.game.next(only), sc = q.type === 'scene' ? SCENES[q.scene] : null;
     S.t0 = clock; S.answered = null; S.beeped = false;
-    S.cast = P.cast(4, S.who);                              /* who the geese are this time */
+    /* who the geese are this time; only a card with partners on court is doubles */
+    S.cast = P.cast(q.type === 'line' ? q.court.doubles : !!(sc && sc.mate), S.who);
+    S.lead = sc && !q.serve ? V.LEAD : 0;                   /* in play: the serve and its return come first */
     S.total = P.seconds(q.type, S.turn++);
     S.stage = q.type === 'line' ? P.stage(q.court, S.rnd) : null;
-    S.wait = S.stage ? S.stage.land : sc ? sc.wait : 0;     /* the call is made once the moment has been seen */
+    S.wait = S.stage ? S.stage.land : sc ? S.lead + sc.wait : 0;     /* the call is made once the moment has been seen */
     S.replayAt = null; S.heard = 0;
     S.mode = 'ask';
     hud(); tune();
@@ -368,12 +370,24 @@
       g.flap = Math.max(0, Math.sin(clock * (mode === 'over' ? 16 : 6)));
       g.honk = (clock % 3) < 0.25; g.mad = mode !== 'over';
     } else if (fault) {
-      var sc = SCENES[q.scene], t = (clock - S.t0) % (sc.loop || LOOP), now = sceneAt(sc, t), then = sceneAt(sc, t + 0.03);
+      var sc = SCENES[q.scene], lead = S.lead, T = (clock - S.t0) % (lead + (sc.loop || LOOP)), t = T - lead;
+      var pre = t < 0 ? V.leadAt(sc, T) : null, now = pre || sceneAt(sc, t), then = t + 0.03 < 0 ? V.leadAt(sc, T + 0.03) : sceneAt(sc, t + 0.03);
       var v = sc.view;                                       /* from the side, so the net and the heights can be judged */
-      if (sc.other) v = [v[0], (sc.z + sc.other.z) / 2, v[2]];   /* two geese in the picture: look between them */
-      want = { p: [sc.x + v[2], v[0] + 0.8, v[1] + v[2] * 0.08 + (sc.turn || 0)], t: [sc.x + 0.3, v[0], v[1]] };
+      var across = sc.other || (lead ? sc.foe || V.WAIT : null), turn = sc.turn !== undefined ? sc.turn : lead ? -2 : 0;
+      if (across) v = [v[0], (sc.z + across.z) / 2, lead && !sc.other && !sc.foe ? Math.max(6.4, v[2] * 1.1) : v[2]];   /* two geese in the picture: look between them */
+      want = { p: [sc.x + v[2], v[0] + 0.8, v[1] + v[2] * 0.08 + turn], t: [sc.x + 0.3, v[0], v[1]] };
+      var wide = { p: [4.6, 5.1, -10.6], t: [-0.1, 0.7, 0] };   /* from behind the goose, so both ends are in the picture, on a phone too */
+      if (sc.wide) want = wide;
       var hop = sc.jump ? sc.jump * ease((t - 0.8) / 0.45) * (1 - ease((t - 2) / 0.4)) : 0;
       g = { x: goose.x = sc.x, z: goose.z = sc.walk ? V.walkAt(sc, t) : sc.z, hand: now.h, head: now.r, hop: hop, flap: 0 };
+      if (pre) {
+        /* the opening rally, seen from behind the goose so both ends of the court are in the picture */
+        want = wide;
+        g = { x: goose.x = pre.a.x, z: goose.z = pre.a.z, hand: pre.a.h, head: pre.a.r, hop: Math.abs(Math.sin(clock * 11)) * 0.06, flap: 0 };
+      }
+      if (lead) { burst(V.leadAt(sc, V.TAP).s, T - V.TAP); burst(sceneAt(sc, 0).s, T - lead); }
+      if (sc.dance && t > sc.dance[0] && t < sc.dance[1]) { g.flap = Math.abs(Math.sin(clock * 22)); g.hop = Math.abs(Math.sin(clock * 11)) * 0.45; }
+      if (sc.clash) burst(sc.clash[1], t - sc.clash[0]);
       var dir = [then.s[0] - now.s[0], then.s[1] - now.s[1], then.s[2] - now.s[2]];
       if (Math.hypot(dir[0], dir[1], dir[2]) < 0.005) dir = [0, -0.4, 1];
       if (sc.breaks && t > sc.breaks) broken(sceneAt(sc, sc.breaks).s, t - sc.breaks);
@@ -385,18 +399,15 @@
         var m = V.mateAt(sc.mate.keys, t);
         G.goose(R, tex, wear(1, { x: sc.mate.x, z: sc.mate.z, hand: m.h, head: m.r, t: clock + 1.3 }));
       }
-      if (sc.other) {
-        /* the goose across the net: it swings through the shuttle, or holds up a wing */
-        var o2 = { x: sc.other.x, z: sc.other.z, away: true, rival: true, t: clock + 0.7 };
-        if (sc.other.swing !== undefined) {
-          var swing = [].concat(sc.other.swing).reduce(function (a, b) { return Math.abs(b - t) < Math.abs(a - t) ? b : a; });
-          var u2 = ease((t - swing + 0.2) / 0.3) * (1 - ease((t - swing - 0.25) / 0.3)), meet = sceneAt(sc, swing).s;
-          o2.head = mix([o2.x - 0.82, 1.3, o2.z - 0.3], meet, u2);
-          o2.hand = mix([o2.x - 0.6, 0.85, o2.z - 0.2], [(o2.x - 0.34 + meet[0]) / 2, (0.85 + meet[1]) / 2, (o2.z + meet[2]) / 2], u2);
-        }
-        if (sc.other.wave) o2.wave = t > sc.other.wave[0] && t < sc.other.wave[1];
+      if (lead || sc.other) {
+        /* the goose across the net: it serves or returns, swings through the shuttle, or holds up a wing */
+        var foe = V.foeAt(sc, T, lead), o2 = { x: foe.x, z: foe.z, head: foe.r, hand: foe.h, away: true, rival: true, t: clock + 0.7 };
+        if (sc.other && sc.other.wave) o2.wave = t > sc.other.wave[0] && t < sc.other.wave[1];
+        if (sc.jolt && t > sc.jolt[0] && t < sc.jolt[1]) { o2.hop = Math.abs(Math.sin((t - sc.jolt[0]) * 8)) * 0.5; o2.flap = Math.abs(Math.sin(clock * 20)); o2.honk = true; }
         G.goose(R, tex, wear(2, o2));
       }
+      /* doubles: the other pair has two */
+      if (lead && sc.mate) G.goose(R, tex, wear(3, { x: -1.2, z: 2.6, away: true, rival: true, t: clock + 1.9 }));
       if (sc.stray && t > sc.stray[0]) {
         /* somebody else's shuttle, in from the next court */
         var sk = Math.min(1, (t - sc.stray[0]) / (sc.stray[1] - sc.stray[0])), from = [-5, 1.6, 0.3], to = [0.9, 0.09, 1.1];
@@ -404,7 +415,7 @@
         G.shuttle(R, sp0, sk < 1 ? [sp1[0] - sp0[0], sp1[1] - sp0[1], sp1[2] - sp0[2]] : [1, -0.1, 0.3], 1.6);
         R.draw('ring', G.M(sp0[0], 0.012, sp0[2], 0.24, 0.24, 0.02, 0, Math.PI / 2), G.colors.yellow, { flat: 1 });
       }
-      if (sc.say && t > sc.say[0] && t < sc.say[1]) sceneSay = { text: sc.say[2], at: sc.say[3] === 'other' ? [sc.other.x, 2.15, sc.other.z] : [g.x, 2.1, g.z] };
+      if (sc.say && t > sc.say[0] && t < sc.say[1]) sceneSay = { text: sc.say[2], at: [g.x, 2.1, g.z] };
       if (sc.line) R.draw('box', G.M(sc.x + 0.74, 2.15, 0, 0.015, 1.15, 0.015), [1, 1, 1], { flat: 1, alpha: 0.7 });     /* the net, carried up */
       if (sc.extra === 'ceiling') {
         /* the roof beams, low enough to be seen */
@@ -484,6 +495,17 @@
       });
       st.near.forEach(function (at, n) {
         var o = { x: at[0], z: at[1], away: true, rival: true, t: clock + 2 + n * 1.3, hop: Math.abs(Math.sin(clock * 4 + n + 2)) * 0.03 };
+        if (st.start && n === 0 && t2 < st.segs[1].t0) {
+          /* it serves from below, then moves to its place */
+          var w = ease((t2 - st.segs[0].t0 - 0.15) / 0.75), su = ease((t2 - st.segs[0].t0 + 0.2) / 0.4);
+          o.x = lerp(st.start[0], at[0], w); o.z = lerp(st.start[1], at[1], w);
+          if (t2 < st.segs[0].t0 + 0.25) {
+            o.head = mix([o.x - 0.75, 0.5, o.z + 0.15], [o.x - 0.25, 1.05, o.z - 0.7], su);
+            o.hand = mix([o.x - 0.55, 0.85, o.z - 0.05], [o.x - 0.5, 0.95, o.z - 0.35], su);
+          }
+          G.goose(R, tex, wear(2, o));
+          return;
+        }
         st.segs.forEach(function (sg) {
           if (sg.by[0] !== 'near' || sg.by[1] !== n || t2 < sg.t0 - 0.25 || t2 > sg.t0 + 0.6) return;
           var v = ease((t2 - sg.t0 + 0.2) / 0.35);

@@ -116,7 +116,11 @@
     U('partnerPass', 'fault', '13.3.8', 'Đôi: không được chuyền cho nhau'),
     U('footOnLine', 'fault', '9.1.3', 'Giao cầu không được đạp vạch', true),
     U('shout', 'fault', '13.4.5', 'Cố ý hét làm phân tâm là lỗi'),
-    U('notReady', 'let', '14.2.1', 'Chưa sẵn sàng đã giao: không ai được điểm', true),
+    U('gesture', 'fault', '13.4.5', 'Múa may làm đối thủ phân tâm là lỗi'),
+    U('netBlock', 'fault', '13.4.4', 'Chắn vợt sát lưới, cản cú đánh là lỗi'),
+    U('underReach', 'fault', '13.4.3', 'Thò qua dưới lưới cản đối thủ là lỗi'),
+    /* a raised hand is "not ready" in the BWF's instructions to umpires (5.10.3.1) */
+    U('notReady', 'let', '14.2.1', 'Giơ tay là chưa sẵn sàng: đánh lại', true),
     U('netStuck', 'let', '14.2.3', 'Giữa pha, cầu đậu trên lưới: đánh lại'),
     U('broken', 'let', '14.2.4', 'Cầu rời đế giữa pha: đánh lại'),
     U('stray', 'let', '14.2.7', 'Cầu sân bên bay vào: đánh lại')
@@ -130,10 +134,18 @@
 
   /* the geese on court wear names from the VM Autumn Cup 2026 lists. f: a woman, so her goose wears the bow */
   var man = function (n) { return { n: n, f: false }; }, woman = function (n) { return { n: n, f: true }; };
-  P.PEOPLE = ['Anh Hiếu', 'Mai Huy', 'Phùng Huy', 'Ngọc Sơn', 'Su', 'Cao Đức', 'Tài Phan', 'Thành Lâm', 'Gia Bảo', 'Văn Thành', 'Huy Nguyễn', 'Cao Anh'].map(man)
-    .concat(['Tuyết Nhi', 'Mỹ Nhi', 'Hồng Hạnh', 'Kim Oanh', 'Trâm Anh', 'Trân Châu', 'Chị Nhớ', 'Chị Hoa', 'Ân Từ', 'Linh'].map(woman));
-  /* n different people, for one card */
-  P.cast = function (n, rnd) { return shuffle(P.PEOPLE.slice(), rnd).slice(0, n); };
+  P.PEOPLE = ['Hiếu', 'Mai Huy', 'Phùng Huy', 'Ngọc Sơn', 'Su', 'Cao Đức', 'Tài Phan', 'Thành Lâm', 'Gia Bảo', 'Văn Thành', 'Huy Nguyễn', 'Cao Anh'].map(man)
+    .concat(['Tuyết Nhi', 'Mỹ Nhi', 'Hồng Hạnh', 'Kim Oanh', 'Trâm Anh', 'Trân Châu', 'Nhớ', 'Hoa', 'Ân Từ', 'Linh'].map(woman));
+  /* four different people for one card: the judged side's two, then the two across the net. The women do not play singles,
+     so a singles card has men only; in doubles both pairs have as many women (men's, mixed or women's doubles). */
+  P.cast = function (doubles, rnd) {
+    var all = shuffle(P.PEOPLE.slice(), rnd);
+    var men = all.filter(function (x) { return !x.f; }), women = all.filter(function (x) { return x.f; });
+    if (!doubles) return men.slice(0, 4);
+    var w = Math.floor(rnd() * 3);                                       /* women in each pair */
+    var pair = function () { return shuffle(women.splice(0, w).concat(men.splice(0, 2 - w)), rnd); };
+    return pair().concat(pair());
+  };
 
   /* an endless deck. Every ten cards hold three line calls, three faults, two replays, one fair shot and one serve question;
      no acted moment repeats until all of its sort have been seen. The serve question asks about a score of its own, not the match score. */
@@ -196,7 +208,8 @@
   P.seconds = function (type, turn) { return Math.max(type === 'scene' ? 5.5 : 5, (type === 'scene' ? 8.5 : 8) - 0.12 * turn); };
 
   /* A line call is played out, so the player sees what it is instead of being told: two a side is doubles;
-     a serve is held, then tapped from below to the receiver diagonally across; a rally goes back and forth first.
+     a serve is held, then tapped from below to the receiver diagonally across; a rally starts with such a serve and goes
+     back and forth, so it is never taken for a serve.
      Positions are [x, z] with x from the middle of the court and z from the net. Both sides are geese: the far side has z < 0.
      Nobody stands close to the spot being judged, and nobody has a foot on a line. */
   P.CLEAR = 1.4;
@@ -227,10 +240,13 @@
       if (c.doubles) st.near.push(pick(places, st.near));
       var last = c.doubles ? 1 : 0;
       var smash = [st.far[last][0] + 0.6, 2.2, st.far[last][1] + 0.5];
+      var sx = st.far[0][0] > 0 ? -1.1 : 1.1;
+      st.start = [sx, 2.7];                           /* the first goose on the near side serves from here, then takes its place */
       st.segs = [
-        { t0: 0, t1: 0.75, by: ['far', 0], from: P.farRacket(st.far[0]), to: P.nearRacket(st.near[0]), high: 1.9 },
-        { t0: 0.75, t1: 1.55, by: ['near', 0], from: P.nearRacket(st.near[0]), to: smash, high: 1.9 },
-        { t0: 1.55, t1: 2.4, by: ['far', last], from: smash, to: spot, high: 0.5 }
+        { t0: 0.6, t1: 1.6, by: ['near', 0], from: [sx - 0.12, 0.9, 2.15], to: P.farRacket(st.far[0]), high: 1.6 },
+        { t0: 1.6, t1: 2.35, by: ['far', 0], from: P.farRacket(st.far[0]), to: P.nearRacket(st.near[0]), high: 1.9 },
+        { t0: 2.35, t1: 3.15, by: ['near', 0], from: P.nearRacket(st.near[0]), to: smash, high: 1.9 },
+        { t0: 3.15, t1: 4, by: ['far', last], from: smash, to: spot, high: 0.5 }
       ];
     }
     st.land = st.segs[st.segs.length - 1].t1;

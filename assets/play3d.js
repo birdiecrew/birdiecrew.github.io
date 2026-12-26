@@ -504,8 +504,12 @@
     [0, 1, 2].forEach(function (k) {
       ball(at(-0.43 - flap * (0.1 + k * 0.04) - k * 0.02, 0.76 + flap * (0.2 + k * 0.07) - k * 0.085, -0.02 - k * 0.11), 0.075, 0.13 - k * 0.012, 0.3, k === 1 ? coat : shade, 0, -0.3 - k * 0.1, -0.2 - flap * 1.1);
     });
-    /* a wing held high: "wait!" */
-    if (o.wave) { R.draw('tube', between(at(-0.34, 0.85, 0), at(-0.55, 1.8, 0.05), 0.1, 0.06), shade); ball(at(-0.56, 1.86, 0.05), 0.11, 0.14, 0.07, shade); }
+    /* a hand held high, open: "not ready" */
+    if (o.wave) {
+      R.draw('tube', between(at(-0.34, 0.85, 0), at(-0.56, 1.55, 0.05), 0.11, 0.075), shade);
+      ball(at(-0.58, 1.72, 0.06), 0.15, 0.17, 0.06, coat);
+      [-1, 0, 1].forEach(function (k) { ball(at(-0.58 - k * 0.1, 1.93 - Math.abs(k) * 0.05, 0.06), 0.045, 0.14, 0.04, coat, 0, 0, k * 0.4); });
+    }
     var hand = turn(o.hand) || at(0.6, 0.85, 0.2), head = turn(o.head) || at(0.82, 1.3, 0.3);
     R.draw('tube', between(at(0.34, 0.82, 0.05), hand, 0.1, 0.06), shade);
     ball(hand, 0.085, 0.07, 0.08, shade);

@@ -88,8 +88,8 @@ test('a shuttle never stops in the air, unless that is the call: carried on the 
     }
     assert(stops ? worst > 0.15 : worst <= 0.15, u.id + ' shuttle stands still for ' + worst.toFixed(2) + ' s');
   }
-  /* caught on the net is a replay only after the serve has been returned: that has to be a plain rally */
-  assert(V.SCENES.netStuck.hits.length >= 4);
+  /* caught on the net is a replay only after the serve has been returned: the opening rally shows that, and it goes on */
+  assert(V.SCENES.netStuck.hits.length >= 2);
 });
 /* the court's painted lines, and how far a goose's feet reach (G.goose): 0.31 to each side, 0.29 ahead, 0.05 behind */
 const LINES = [-3.05, -2.59, 2.55, 3.01].map((x) => [x, x + P.LINE, -P.DEPTH, P.DEPTH]);
@@ -120,16 +120,43 @@ test('no goose has a foot on a line, except the one faulted for it; a server and
     }
   }
 });
-test('the geese wear class members\' names: four different people a card, each a woman or a man', () => {
+test('a moment in play opens with the serve and its return, served from below and diagonally, so it is not taken for a serve', () => {
+  for (const u of P.SCENES.filter((x) => !x.serve)) {
+    const sc = V.SCENES[u.id], first = V.sceneAt(sc, 0).s;
+    const contact = V.leadAt(sc, V.TAP).s;
+    assert(contact[1] < 1.15 && Math.abs(contact[2]) > P.SHORT, u.id + ' served from below, behind the short service line');
+    const last = V.leadAt(sc, V.LEAD - 1e-6);
+    assert(Math.hypot(last.s[0] - first[0], last.s[1] - first[1], last.s[2] - first[2]) < 0.01, u.id + ' the shuttle carries on');
+    assert(Math.hypot(last.a.x - sc.x, last.a.z - sc.z) < 0.01, u.id + ' the goose is in its place');
+    const k0 = V.sceneAt(sc, 0);
+    for (const [a, b] of [[last.a.r, k0.r], [last.a.h, k0.h]]) assert(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < 0.01, u.id + ' racket carries on');
+    const judgedServes = first[2] > 0, receiver = V.foeAt(sc, V.TAP, V.LEAD);
+    if (judgedServes) assert(receiver.z > P.SHORT && receiver.x * V.leadAt(sc, V.TAP).a.x < 0, u.id + ' receiver stands diagonally');
+    for (let T = 0; T < V.LEAD + (sc.loop || V.LOOP); T += 0.1) {
+      const f = V.foeAt(sc, T, V.LEAD);
+      assert(f.z > 0 && [f.x, f.z].concat(f.r || [], f.h || []).every(Number.isFinite), u.id + ' the goose across the net at ' + T.toFixed(1));
+    }
+    const end = V.foeAt(sc, V.LEAD + (sc.loop || V.LOOP) - 0.1, V.LEAD);
+    assert(!onLine(end.x, end.z, -1), u.id + ' across the net, standing on a line');
+  }
+  assert(!P.SCENES.some((u) => V.SCENES[u.id].say && /Khoan/.test(V.SCENES[u.id].say[2])), '"not ready" is a raised hand, not words');
+  assert(V.SCENES.notReady.other.wave);
+});
+test('the geese wear class members\' names, without "anh" or "chị"; women play doubles only, pair against like pair', () => {
   assert.strictEqual(new Set(P.PEOPLE.map((x) => x.n)).size, P.PEOPLE.length);
-  assert(P.PEOPLE.every((x) => typeof x.f === 'boolean' && x.n.length <= 12));
-  const r = P.random(9), seen = new Set();
-  for (let i = 0; i < 200; i++) {
-    const cast = P.cast(4, r);
-    assert.strictEqual(new Set(cast.map((x) => x.n)).size, 4);
-    cast.forEach((x) => seen.add(x.n));
+  assert(P.PEOPLE.every((x) => typeof x.f === 'boolean' && x.n.length <= 12 && !/^(Anh|Chị) /.test(x.n)));
+  const r = P.random(9), seen = new Set(), pairs = new Set();
+  for (let i = 0; i < 300; i++) {
+    for (const doubles of [false, true]) {
+      const cast = P.cast(doubles, r), women = (a, b) => [a, b].filter((x) => x.f).length;
+      assert.strictEqual(new Set(cast.map((x) => x.n)).size, 4);
+      if (!doubles) assert(cast.every((x) => !x.f), 'singles: men only');
+      else { assert.strictEqual(women(cast[0], cast[1]), women(cast[2], cast[3])); pairs.add(women(cast[0], cast[1])); }
+      cast.forEach((x) => seen.add(x.n));
+    }
   }
   assert.strictEqual(seen.size, P.PEOPLE.length);
+  assert.deepStrictEqual([...pairs].sort(), [0, 1, 2]);
 });
 test('the match: first to 15, two clear from 14-all, and 21 ends it', () => {
   assert.strictEqual(P.winner(14, 3), null);
@@ -171,7 +198,12 @@ test('a line call is played out so it can be read without words: one or two a si
       assert(st.segs.length === 1 && st.segs[0].t0 >= 0.8, 'a serve waits, then one hit');
       assert(st.segs[0].from[1] < 1.15, 'served below 1.15 m');
       assert(st.far[0][0] * s < 0 && st.near[0][0] * s > 0 && st.near[0][1] > P.SHORT, 'server and receiver stand diagonally');
-    } else assert(st.segs.length === 3 && st.segs[0].t0 === 0, 'a rally has exchanges first');
+    } else {
+      assert(st.segs.length === 4 && st.segs[0].t0 > 0, 'a rally: its serve, then exchanges');
+      assert(st.segs[0].from[1] < 1.15 && st.segs[0].by[0] === 'near', 'it starts with a serve from below');
+      assert(st.start[1] > P.SHORT && st.start[0] * st.far[0][0] < 0, 'served from a service court, diagonally');
+      assert(!onLine(st.start[0], st.start[1], -1), 'server on a line');
+    }
   }
 });
 test('the board week runs Monday to Sunday in Vietnam', () => {
