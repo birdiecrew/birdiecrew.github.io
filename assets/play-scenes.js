@@ -129,7 +129,7 @@
       K(1.45, [0, 1.6, -0.9], [-0.2, 1.1, -1.3], [-0.2, 2.25, -0.2], 0.35), K(3.6, [0, 1.6, -0.9], [-0.2, 1.1, -1.3], [-0.3, 0.08, 1.2])] },
     stray: { other: { x: -0.8, z: 1.6 }, wait: 2.4, x: -0.8, z: -1.55, view: [1.5, -0.1, 8.0], hits: [0.6], stray: [0.8, 2.1], say: [1.5, 3.4, 'Ơ, cầu ai?', 'goose'], keys: [
       K(0, [0, 2.1, -1.85], [-0.2, 1.3, -1.55], [-0.2, 2.4, 1.4]), K(0.6, [-0.05, 2.2, -1.15], [-0.2, 1.4, -1.45], [-0.05, 2.2, -1.15]),
-      K(2.4, [0, 1.6, -0.95], [-0.2, 1.1, -1.35], [-0.4, 1.7, 1.9], 1.1), K(3.6, [0, 1.6, -0.95], [-0.2, 1.1, -1.35], [-0.5, 0.9, 2.5])] }
+      K(2.4, [0, 1.6, -0.95], [-0.2, 1.1, -1.35], [-0.4, 1.7, 1.9], 1.1), K(3.6, [0, 1.6, -0.95], [-0.2, 1.1, -1.35], [-0.55, 0.08, 2.9])] }
   };
   function lerp(a, b, k) { return a + (b - a) * k; }
   function mix(a, b, k) { return [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)]; }
@@ -230,11 +230,14 @@
       swings.push(lead);
     }
     var now = { x: p[0], z: p[1] };
-    if (sc.foe && t > 0.35) { var key = at(sc.foe.keys, t); now.r = key.r; now.h = key.h; return now; }
     if (swings.length) {
       var w = swings.reduce(function (a, b) { return Math.abs(b - T) < Math.abs(a - T) ? b : a; });
       var swung = stroke(p, -1, sceneAt(sc, w - lead).s, T - w);
       now.r = swung.r; now.h = swung.h;
+    }
+    if (sc.foe && t > 0.2) {                          /* from its stroke into what this moment has it do, without a jump */
+      var key = at(sc.foe.keys, t), k = now.r ? ease((t - 0.2) / 0.45) : 1;
+      now.r = k < 1 ? mix(now.r, key.r, k) : key.r; now.h = k < 1 ? mix(now.h, key.h, k) : key.h;
     }
     return now;
   }
