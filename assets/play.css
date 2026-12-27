@@ -57,8 +57,9 @@ body { overflow: hidden; background: #171c33; font-family: Arial, Roboto, sans-s
 /* the close-up of a line call: the picture inside is painted by the canvas underneath */
 .g-loupe { position: absolute; left: 10px; right: 10px; max-width: 420px; height: min(160px, 22vh); margin: 0 auto; border: 4px solid #fffdf6; border-radius: 8px; box-shadow: 0 6px 20px rgba(0, 0, 0, .45); }
 .g-loupe[hidden] { display: none; }
-.g-loupe.server .g-replay { display: none; }
+.g-loupe.server .g-replay, .g-card.waiting .g-replay { display: none; }
 .g-replay { position: absolute; right: 6px; top: 6px; width: 40px; height: 40px; border: 0; border-radius: 50%; background: rgba(0, 0, 0, .55); color: #fff; font-size: 1.3rem; line-height: 1; }
+.g-card .g-replay { top: -48px; right: 4px; }          /* above the card, so it covers neither the clock nor the words */
 .g-pic { font-size: 3rem; line-height: 1.15; margin-top: 4px; }
 .g-q { font-size: 1.28rem; font-weight: 700; line-height: 1.2; margin: 7px 0 10px; }
 .g-board { display: inline-flex; align-items: center; gap: 10px; background: #2f6fed; color: #fff; border-radius: 12px; padding: 5px 16px; margin-top: 8px; font-weight: 700; }

@@ -52,8 +52,9 @@
   }
 
   /* ---- the screen on top of the 3d court ---- */
+  var REPLAY = '<button type="button" class="g-replay" data-act="replay" aria-label="Xem lại">↻</button>';
   app.innerHTML = '<div class="g-shade" aria-hidden="true"></div><div class="g-top" id="top" hidden></div><div class="g-toast" id="toast" aria-live="polite"></div><div class="g-tag" id="tag" hidden>1,15 m</div>' +
-    '<div class="g-loupe" id="loupe" hidden><button type="button" class="g-replay" data-act="replay" aria-label="Xem lại">↻</button></div>' +
+    '<div class="g-loupe" id="loupe" hidden>' + REPLAY + '</div>' +
     '<div class="g-name" hidden></div><div class="g-name" hidden></div><div class="g-name" hidden></div><div class="g-name" hidden></div>' +
     '<div class="g-say" id="say" hidden></div><div class="g-flash" id="flash" aria-hidden="true"></div><div class="g-float" id="float" aria-hidden="true"></div>' +
     '<div class="g-card" id="card"></div><button class="g-mute" id="mute" type="button" aria-label="Âm thanh"></button><button class="g-mute g-tune" id="tune" type="button" aria-label="Nhạc">🎵</button>';
@@ -107,6 +108,7 @@
     card.className = 'g-card ask';
     card.style.transform = '';
     card.innerHTML = '<div class="g-time"><i id="bar"></i></div>' +
+      (q.type === 'scene' ? REPLAY : '') +
       (q.type === 'side' ? '<div class="g-board"><span>NẾU NGỖNG CÓ</span><b>' + q.score + '</b><span>ĐIỂM</span></div><div class="g-q">Đứng giao bên nào?</div>' + buttons(SIDES)
         : '<div class="g-q"><span class="w-see">👀 Xem kỹ…</span><span class="w-call">Trọng tài gọi gì?</span></div>' + buttons(CALLS)) +
       '<div class="g-stamp" id="stamp"></div>';
@@ -115,7 +117,7 @@
     var q = S.q;
     card.className = 'g-card ' + (right ? 'ok' : 'miss');
     card.style.transform = '';
-    card.innerHTML = '<div class="g-verdict" role="status"><em>' + (right ? 'Chuẩn! ' + NAMES[q.call] : (timedOut ? '⏱ Hết giờ!' : 'Trật rồi!') + ' Đó là ' + NAMES[q.call] + '.') + '</em>' +
+    card.innerHTML = (q.type === 'scene' ? REPLAY : '') + '<div class="g-verdict" role="status"><em>' + (right ? 'Chuẩn! ' + NAMES[q.call] : (timedOut ? '⏱ Hết giờ!' : 'Trật rồi!') + ' Đó là ' + NAMES[q.call] + '.') + '</em>' +
       '<b>' + q.why + '</b></div>' +
       (right ? '' : '<div class="g-choices"><button type="button" class="g-btn go" data-act="next">Tiếp ➜</button></div>');
   }
@@ -343,7 +345,8 @@
     var sceneSay = null;                                     /* anything said in an acted moment */
     var marks = [], shuttleAt = null;                        /* whose names to show, and where the shuttle is */
     var wear = function (who, o) {                           /* this goose is that person */
-      o.lady = S.cast[who].f;
+      o.lady = S.cast[who].f; o.id = who + 1;
+      if (o.look === undefined) o.look = shuttleAt;
       marks.push({ who: who, at: [o.x, 1.92 + (o.hop || 0), o.z] });
       return o;
     };
@@ -370,7 +373,8 @@
       g.flap = Math.max(0, Math.sin(clock * (mode === 'over' ? 16 : 6)));
       g.honk = (clock % 3) < 0.25; g.mad = mode !== 'over';
     } else if (fault) {
-      var sc = SCENES[q.scene], lead = S.lead, T = (clock - S.t0) % (lead + (sc.loop || LOOP)), t = T - lead;
+      /* it is acted once and then holds still; only the replay button starts it again */
+      var sc = SCENES[q.scene], lead = S.lead, T = Math.min(clock - (S.replayAt === null ? S.t0 : S.replayAt), lead + (sc.loop || LOOP)), t = T - lead;
       var pre = t < 0 ? V.leadAt(sc, T) : null, now = pre || sceneAt(sc, t), then = t + 0.03 < 0 ? V.leadAt(sc, T + 0.03) : sceneAt(sc, t + 0.03);
       var v = sc.view;                                       /* from the side, so the net and the heights can be judged */
       var across = sc.other || (lead ? sc.foe || V.WAIT : null), turn = sc.turn !== undefined ? sc.turn : lead ? -2 : 0;
@@ -386,12 +390,26 @@
         g = { x: goose.x = pre.a.x, z: goose.z = pre.a.z, hand: pre.a.h, head: pre.a.r, hop: Math.abs(Math.sin(clock * 11)) * 0.06, flap: 0 };
       }
       if (lead) { burst(V.leadAt(sc, V.TAP).s, T - V.TAP); burst(sceneAt(sc, 0).s, T - lead); }
+      /* a serve: the other wing holds the shuttle in front, cork down, and lets go as the strings arrive */
+      var held = null, gone = 0, spotHeld = null;
+      if (lead) { gone = T - V.TAP; spotHeld = V.leadAt(sc, V.TAP).s; held = V.iServe(sc) ? 0 : 2; }
+      else if (q.serve) { gone = t - V.release(sc); spotHeld = sceneAt(sc, 0).s; held = 0; }
+      var pinch = function (o) {
+        if (gone < 0.3) { o.hold = spotHeld; o.holdS = 1.15; o.holdK = 1 - ease((gone + 0.05) / 0.3); }
+        return o;
+      };
+      if (held === 0) pinch(g);
       if (sc.dance && t > sc.dance[0] && t < sc.dance[1]) { g.flap = Math.abs(Math.sin(clock * 22)); g.hop = Math.abs(Math.sin(clock * 11)) * 0.45; }
       if (sc.clash) burst(sc.clash[1], t - sc.clash[0]);
       var dir = [then.s[0] - now.s[0], then.s[1] - now.s[1], then.s[2] - now.s[2]];
       if (Math.hypot(dir[0], dir[1], dir[2]) < 0.005) dir = [0, -0.4, 1];
       if (sc.breaks && t > sc.breaks) broken(sceneAt(sc, sc.breaks).s, t - sc.breaks);
-      else { G.shuttle(R, now.s, dir, 1.15); G.shadow(R, now.s[0], now.s[2], 0.14, 0.35); shuttleAt = now.s; }
+      else {
+        if (held !== null && gone < 0) dir = [0, -1, 0];
+        /* carried: the strings turn up and the shuttle sits in them, cork down */
+        if (sc.carry && t > sc.carry[0] && t < sc.carry[1]) { dir = [0, -1, 0]; g.face = [0, 1, 0]; }
+        G.shuttle(R, now.s, dir, 1.15); G.shadow(R, now.s[0], now.s[2], 0.14, 0.35); shuttleAt = now.s;
+      }
       for (i = 0; i < sc.hits.length; i++) burst(sceneAt(sc, sc.hits[i]).s, t - sc.hits[i], q.scene === 'netTouch' ? [0.72, 1.48, 0] : null);
       if (sc.shakeFrom && t > sc.shakeFrom && t < sc.shakeFrom + 0.6) netShake = 1 - (t - sc.shakeFrom) / 0.6;
       if (sc.shout && t > sc.shout[0] && t < sc.shout[1]) { g.honk = true; g.flap = Math.abs(Math.sin(clock * 18)); g.hop = Math.abs(Math.sin(clock * 12)) * 0.3; }
@@ -404,7 +422,7 @@
         var foe = V.foeAt(sc, T, lead), o2 = { x: foe.x, z: foe.z, head: foe.r, hand: foe.h, away: true, rival: true, t: clock + 0.7 };
         if (sc.other && sc.other.wave) o2.wave = t > sc.other.wave[0] && t < sc.other.wave[1];
         if (sc.jolt && t > sc.jolt[0] && t < sc.jolt[1]) { o2.hop = Math.abs(Math.sin((t - sc.jolt[0]) * 8)) * 0.5; o2.flap = Math.abs(Math.sin(clock * 20)); o2.honk = true; }
-        G.goose(R, tex, wear(2, o2));
+        G.goose(R, tex, wear(2, held === 2 ? pinch(o2) : o2));
       }
       /* doubles: the other pair has two */
       if (lead && sc.mate) G.goose(R, tex, wear(3, { x: -1.2, z: 2.6, away: true, rival: true, t: clock + 1.9 }));
@@ -443,18 +461,16 @@
       for (i = 0; i < st.segs.length; i++) if (t2 >= st.segs[i].t0 && t2 < st.segs[i].t1) seg = st.segs[i];
       for (i = S.heard; i < st.segs.length && t2 >= st.segs[i].t0; i++) { sfx.hit(); S.heard++; }
       if (flying) {
-        var p = st.segs[0].from, ahead = [p[0], p[1] - 0.6, p[2] + 0.8];     /* held, waiting to be served */
+        var p = st.segs[0].from, ahead = [p[0], p[1] - 1, p[2]];             /* held cork down, waiting to be served */
         if (seg) {
           var k = (t2 - seg.t0) / (seg.t1 - seg.t0);
           p = flight(seg.from, seg.to, k, seg.high); ahead = flight(seg.from, seg.to, k + 0.03, seg.high);
           streak(p);
           burst(seg.from, t2 - seg.t0);
         }
-        G.shuttle(R, p, [ahead[0] - p[0], ahead[1] - p[1], ahead[2] - p[2]], seg ? 1.6 : 2.2);
+        G.shuttle(R, p, [ahead[0] - p[0], ahead[1] - p[1], ahead[2] - p[2]], 1.6);
         G.shadow(R, p[0], p[2], 0.18, 0.3);
         shuttleAt = p;
-        /* a ring around a shuttle that is waiting to be served, so it shows against the white goose */
-        if (!seg) R.draw('ring', G.M(p[0], p[1], p[2] + 0.02, 0.24, 0.24, 0.025), G.colors.yellow, { flat: 1 });
       }
       if (down) {
         if (!S.beeped) { S.beeped = true; sfx.land(); card.classList.remove('waiting'); }
@@ -475,43 +491,37 @@
       want = { p: [0, 8.4, 13.8], t: [0, 0, 0.6] };
 
       var down2 = clock - goose.fallAt, up2 = clock - goose.winAt;
+      var serveAt = st.segs[0].from, gone2 = t2 - st.segs[0].t0;
+      var serverHolds = function (o) {
+        if (gone2 < 0.3) { o.hold = serveAt; o.holdS = 1.6; o.holdK = 1 - ease((gone2 + 0.05) / 0.3); }
+      };
+      /* the stroke this goose is in the middle of, if any */
+      var swing = function (o, side, n, facing) {
+        st.segs.forEach(function (sg, k) {
+          var tau = t2 - sg.t0;
+          if (sg.by[0] !== side || sg.by[1] !== n || tau < -0.55 || tau > 0.65) return;
+          var now = V.stroke([o.x, o.z], facing, sg.from, tau, k === 0);
+          o.hand = now.h; o.head = now.r;
+        });
+      };
+      var lookAt = flying ? shuttleAt : spot;
       st.far.forEach(function (at, n) {
-        var o = { x: at[0], z: at[1], t: clock + n * 1.3, hop: Math.abs(Math.sin(clock * 4 + n)) * 0.03, flap: 0 };
-        var hit = null;
-        st.segs.forEach(function (sg) { if (sg.by[0] === 'far' && sg.by[1] === n && t2 >= sg.t0 - 0.25) hit = sg; });
-        if (st.serve && n === 0) {
-          /* racket low, then a tap from below */
-          var u = ease((t2 - st.segs[0].t0 + 0.2) / 0.4);
-          o.head = mix([at[0] + 0.75, 0.5, at[1] - 0.15], [at[0] + 0.25, 1.05, at[1] + 0.7], u);
-          o.hand = mix([at[0] + 0.55, 0.85, at[1] + 0.05], [at[0] + 0.5, 0.95, at[1] + 0.35], u);
-        } else if (hit) {
-          var v = ease((t2 - hit.t0 + 0.2) / 0.35);
-          o.head = mix([at[0] + 0.9, 2.1, at[1] - 0.35], [at[0] + 0.55, 1.7, at[1] + 0.65], v);
-          o.hand = mix([at[0] + 0.55, 1.2, at[1] - 0.05], [at[0] + 0.55, 1.15, at[1] + 0.3], v);
-        }
-        if (down2 >= 0 && down2 < 3) { o.lean = -1.35 * ease(down2 / 0.3); o.x += 0.9 * ease(down2 / 0.35); o.hop = 0.25 * Math.sin(Math.min(1, down2 / 0.35) * Math.PI); o.honk = true; o.head = o.hand = null; }
-        if (up2 >= 0 && up2 < 30) { o.hop = Math.abs(Math.sin(up2 * 9 + n)) * 0.4; o.flap = Math.max(0, Math.sin(up2 * 18)); o.honk = (up2 % 0.7) < 0.35; o.mad = false; o.head = o.hand = null; }
+        var o = { x: at[0], z: at[1], t: clock + n * 1.3, flap: 0, look: lookAt };
+        swing(o, 'far', n, 1);
+        if (st.serve && n === 0) serverHolds(o);
+        if (down2 >= 0 && down2 < 3) { o.lean = -1.35 * ease(down2 / 0.3); o.x += 0.9 * ease(down2 / 0.35); o.hop = 0.25 * Math.sin(Math.min(1, down2 / 0.35) * Math.PI); o.honk = true; o.head = o.hand = o.look = o.hold = null; }
+        if (up2 >= 0 && up2 < 30) { o.hop = Math.abs(Math.sin(up2 * 9 + n)) * 0.4; o.flap = Math.max(0, Math.sin(up2 * 18)); o.honk = (up2 % 0.7) < 0.35; o.mad = false; o.head = o.hand = o.hold = null; }
         G.goose(R, tex, dress(wear(n, o)));
       });
       st.near.forEach(function (at, n) {
-        var o = { x: at[0], z: at[1], away: true, rival: true, t: clock + 2 + n * 1.3, hop: Math.abs(Math.sin(clock * 4 + n + 2)) * 0.03 };
+        var o = { x: at[0], z: at[1], away: true, rival: true, t: clock + 2 + n * 1.3, look: lookAt };
         if (st.start && n === 0 && t2 < st.segs[1].t0) {
           /* it serves from below, then moves to its place */
-          var w = ease((t2 - st.segs[0].t0 - 0.15) / 0.75), su = ease((t2 - st.segs[0].t0 + 0.2) / 0.4);
+          var w = ease((t2 - st.segs[0].t0 - 0.15) / 0.75);
           o.x = lerp(st.start[0], at[0], w); o.z = lerp(st.start[1], at[1], w);
-          if (t2 < st.segs[0].t0 + 0.25) {
-            o.head = mix([o.x - 0.75, 0.5, o.z + 0.15], [o.x - 0.25, 1.05, o.z - 0.7], su);
-            o.hand = mix([o.x - 0.55, 0.85, o.z - 0.05], [o.x - 0.5, 0.95, o.z - 0.35], su);
-          }
-          G.goose(R, tex, wear(2, o));
-          return;
+          serverHolds(o);
         }
-        st.segs.forEach(function (sg) {
-          if (sg.by[0] !== 'near' || sg.by[1] !== n || t2 < sg.t0 - 0.25 || t2 > sg.t0 + 0.6) return;
-          var v = ease((t2 - sg.t0 + 0.2) / 0.35);
-          o.head = mix([at[0] - 0.9, 2.1, at[1] + 0.35], [at[0] - 0.55, 1.7, at[1] - 0.65], v);
-          o.hand = mix([at[0] - 0.55, 1.2, at[1] + 0.05], [at[0] - 0.55, 1.15, at[1] - 0.3], v);
-        });
+        swing(o, 'near', n, -1);
         G.goose(R, tex, wear(2 + n, o));
       });
       S.shuttle = null;
@@ -520,8 +530,10 @@
       server.x = lerp(server.x, server.tx, 1 - Math.exp(-dt * 5)); server.z = lerp(server.z, server.tz, 1 - Math.exp(-dt * 5));
       goose.tx = -server.tx; goose.tz = server.tx ? -3.4 : -1.1;
       want = { p: [0, 6.2, 10.8], t: [0, 0.8, 0] };
-      G.goose(R, tex, dress(wear(0, { x: server.x, z: server.z, away: true, t: clock, hop: Math.abs(server.tx - server.x) > 0.05 ? Math.abs(Math.sin(clock * 12)) * 0.12 : 0 })));
-      G.shuttle(R, [server.x + 0.55, 1.0 + Math.sin(clock * 3) * 0.02, server.z - 0.6], [0, -1, 0.1], 1.5);
+      var inHand = [server.x + 0.55, 1.0 + Math.sin(clock * 3) * 0.02, server.z - 0.6];
+      G.goose(R, tex, dress(wear(0, { x: server.x, z: server.z, away: true, t: clock, look: inHand, hold: inHand, holdS: 1.5,
+        hop: Math.abs(server.tx - server.x) > 0.05 ? Math.abs(Math.sin(clock * 12)) * 0.12 : 0 })));
+      G.shuttle(R, inHand, [0, -1, 0], 1.5);
       if (mode === 'reveal') R.draw('plane', G.M((q.call === 'right' ? 1 : -1) * 1.3, 0.007, 4.34, 2.55, 1, 4.68), G.colors.yellow, { flat: 1, alpha: 0.4 });
     }
 
@@ -556,7 +568,7 @@
       if (age > 0.12) R.draw('sphere', G.M(q2[0], q2[1], q2[2], 0.09 * (1 - age), 0.09 * (1 - age), 0.09 * (1 - age)), [1, 0.95, 0.7], { flat: 1, alpha: 0.6 * (1 - age) });
     }
 
-    G.court(R, P, tex, clock, cheer, netShake, fault ? SCENES[q.scene].x + 0.74 : undefined, mood);
+    G.court(R, P, tex, clock, cheer, netShake, mood);
 
     /* a new goose gets its close-up */
     if (S.showoff && mode === 'reveal') {
@@ -655,7 +667,7 @@
       A.music(!noMusic); muteIcon(); return;
     }
     var act = b.getAttribute('data-act');
-    if (act === 'replay') { if (S.stage && clock - S.t0 >= S.wait) { S.replayAt = clock; S.heard = 0; } return; }
+    if (act === 'replay') { if (clock - S.t0 >= S.wait) { S.replayAt = clock; S.heard = 0; } return; }
     if (b.hasAttribute('data-call')) answer(b.getAttribute('data-call'));
     else if (act === 'start') start(); else if (act === 'brag') share(S.brag); else if (act === 'next') next();
     else if (act === 'board') { if (S.mode === 'intro') week = P.week(new Date()); board(); }
