@@ -184,7 +184,7 @@
     R.part = function (where) { part = { where: where, items: [], n: parts.length }; parts.push(part); };
     R.end = function () { part = null; };
     /* a smooth skin along a curve: points to pass through and the [side, other] radius at each. o.side says which way the first radius goes */
-    var pool = [], used = 0, strips = {}, circles = {}, path = [], size = [];
+    var pool = [], used = 0, strips = {}, circles = {}, path = [], girth = [];      /* not `size`: that is the screen's, further down */
     function strip(rows, cols) {
       var key = rows + 'x' + cols;
       if (strips[key]) return strips[key];
@@ -208,7 +208,7 @@
       for (r = 0; r <= rows; r++) {
         i = Math.min(n - 2, Math.floor(r / steps));
         var u = r / steps - i, p0 = points[i ? i - 1 : 0], p1 = points[i], p2 = points[i + 1], p3 = points[Math.min(n - 1, i + 2)];
-        var at = path[r] || (path[r] = [0, 0, 0]), wh = size[r] || (size[r] = [0, 0]);
+        var at = path[r] || (path[r] = [0, 0, 0]), wh = girth[r] || (girth[r] = [0, 0]);
         for (c = 0; c < 3; c++) at[c] = spline(p0[c], p1[c], p2[c], p3[c], u);
         wh[0] = radii[i][0] + (radii[i + 1][0] - radii[i][0]) * u; wh[1] = radii[i][1] + (radii[i + 1][1] - radii[i][1]) * u;
       }
@@ -225,7 +225,7 @@
         if (r === 0) { ends[0] = -tx; ends[1] = -ty; ends[2] = -tz; }
         if (r === rows) { ends[3] = tx; ends[4] = ty; ends[5] = tz; }
         for (c = 0; c <= cols; c++) {
-          var x = ring[c][0] * size[r][0], y = ring[c][1] * size[r][1], k = (r * wide + c) * 8;
+          var x = ring[c][0] * girth[r][0], y = ring[c][1] * girth[r][1], k = (r * wide + c) * 8;
           v[k] = path[r][0] + sx * x + ox * y; v[k + 1] = path[r][1] + sy * x + oy * y; v[k + 2] = path[r][2] + sz * x + oz * y;
         }
       }
@@ -525,7 +525,7 @@
   }
 
   /* the goose, facing +z. o: x, z, hop, lean (fall), flap, hand, head (racket), hold (where the cork of a shuttle pinched in the other wing is, holdS its size, holdK 0 to 1),
-     look (a point to watch), face (which way the strings look), wave, mad, honk, id, t (time) */
+     look (a point to watch), face (which way the strings look), wave (how far the hand is up, 0 to 1), mad, honk, id, t (time) */
   G.goose = function (R, tex, o) {
     var x = o.x, z = o.z, h = o.hop || 0, lean = o.lean || 0, t = o.t || 0, lady = o.lady;
     var rival = o.rival, coat = rival ? C.slate : lady ? C.rose : C.white, shade = rival ? C.slate2 : lady ? C.rose2 : C.cream;
@@ -643,12 +643,19 @@
       R.loft([shoulder, elbow, join(elbow, to, 0.72), to], [[0.12, 0.15], [0.085, 0.1], [0.06, 0.068], [0.038, 0.042]], col, { side: [0, 0, 1] });
     };
     R.part([x, 0.8, z]);
-    if (o.wave) {
-      /* a hand held high, open: "not ready" */
-      var top = at(-0.6, 1.72, 0.08);
-      R.loft([at(-0.3, 0.84, 0.05), at(-0.54, 1.16, 0.02), top], [[0.1, 0.13], [0.08, 0.09], [0.075, 0.04]], shade, { side: [0, 0, 1] });
-      [-1, 0, 1].forEach(function (k) {
-        R.loft([top, at(-0.6 - k * 0.075, 1.87, 0.08), at(-0.6 - k * 0.14, 2.03 - Math.abs(k) * 0.05, 0.08)], [[0.05, 0.035], [0.045, 0.03], [0.024, 0.018]], coat);
+    if (o.wave > 0.02) {
+      /* "not ready": the wing is raised clear of the head, broad and open, its feathers spread like a hand. o.wave is how far up, 0 to 1 */
+      var up = o.wave, sway = Math.sin(t * 5) * 0.045 * up;
+      var lift = function (dx, dy, dz, px, py, pz) { return at(dx + (px - dx) * up, dy + (py - dy) * up, dz + (pz - dz) * up); };
+      var elbow = lift(-0.45, 0.8, -0.05, -0.72, 1.12, 0.08), wrist = lift(-0.45, 0.76, -0.25, -0.86 + sway * 0.5, 1.47, 0.1);
+      var px = -0.87 + sway, palm = lift(-0.43, 0.76, -0.4, px, 1.7, 0.1), heel = lift(-0.42, 0.76, -0.46, px, 1.84, 0.1);
+      /* every loft here starts and ends in a point, tucked inside what it grows from: an open end shows as a pale band, like a cuff */
+      R.loft([at(-0.08, 0.82, 0.08), at(-0.3, 0.87, 0.08), elbow, wrist, palm, heel], [[0.01, 0.01], [0.16, 0.15], [0.15, 0.1], [0.11, 0.075], [0.19, 0.075], [0.02, 0.02]], coat, { side: [1, 0, 0] });
+      /* four long feathers and a thumb, fanned: each starts on the side of the palm it points to, so none cross */
+      [[-0.72, 0.45, -0.12], [-0.24, 0.53, -0.045], [0.24, 0.52, 0.045], [0.72, 0.43, 0.12], [1.5, 0.32, 0.13]].forEach(function (f, i) {
+        var thumb = i === 4, sx = Math.sin(f[0]), sy = Math.cos(f[0]), y0 = thumb ? 1.65 : 1.76;
+        var on = function (far) { return lift(-0.43, 0.76, -0.46, px + f[2] + sx * f[1] * far, y0 + sy * f[1] * far, 0.1); };
+        R.loft([on(-0.22), on(0.12), on(0.6), on(1)], [[0.008, 0.008], [0.07, 0.048], [0.055, 0.038], [0.028, 0.022]], coat, { side: [1, 0, 0] });
       });
     } else if (holdK > 0.05) {
       /* finger tips over the rim of the feathers, two of them reaching round to the far side, so it is seen to be held */
