@@ -50,14 +50,14 @@
     return { v: v, idx: idx };
   }
   function sphere() {
-    return build(12, 18, function (u, w) {
+    return build(16, 24, function (u, w) {
       var p = u * Math.PI, t = w * Math.PI * 2, x = Math.sin(p) * Math.cos(t), y = Math.cos(p), z = Math.sin(p) * Math.sin(t);
       return [x, y, z, x, y, z, w, u];
     });
   }
   /* radius 1 at the bottom and `top` at the top, height 1, open ends */
   function tube(top) {
-    return build(1, 16, function (u, w) {
+    return build(1, 20, function (u, w) {
       var t = w * Math.PI * 2, r = u ? top : 1, x = Math.cos(t), z = Math.sin(t), n = norm([x, 1 - top, z]);
       return [x * r, u - 0.5, z * r, n[0], n[1], n[2], w, u];
     });
@@ -92,12 +92,12 @@
   var FS = HEAD + 'varying vec3 N,W;varying vec2 T;varying vec4 S;uniform vec3 col,eye;uniform float alpha,flatly,useTex,receive,shadows;uniform mediump float ink;uniform sampler2D tex,sun;' +
     'float unpack(vec4 c){return dot(c,vec4(1.,1./255.,1./65025.,1./16581375.));}' +
     'float lit(vec2 o,vec3 q){return step(q.z-.0025,unpack(texture2D(sun,q.xy+o/1024.)));}' +
-    'void main(){if(ink>0.){gl_FragColor=vec4(.09,.07,.13,1.);return;}' +
+    'void main(){if(ink>0.){gl_FragColor=vec4(.2,.16,.28,1.);return;}' +
     'vec4 c=vec4(col,alpha);if(useTex>.5){c=texture2D(tex,T)*vec4(col,alpha);if(c.a<.02)discard;}' +
     'if(flatly<.5){vec3 n=normalize(N),v=normalize(eye-W),L=normalize(vec3(.45,.9,.5));if(dot(n,v)<0.)n=-n;float d=dot(n,L);' +
-    'float l=.55+.28*smoothstep(-.15,.3,d)+.2*smoothstep(.45,.85,d);float rim=pow(1.-max(dot(n,v),0.),3.);' +
-    'vec3 sky=mix(vec3(.93,.9,1.04),vec3(1.05,1.01,.93),n.y*.5+.5);c.rgb=c.rgb*l*sky+rim*vec3(.14,.16,.24);' +
-    'if(receive<.5)c.rgb+=pow(max(dot(n,normalize(L+v)),0.),40.)*.22;}' +
+    'float l=.6+.43*smoothstep(-.6,.95,d);float rim=pow(1.-max(dot(n,v),0.),2.5);' +
+    'vec3 sky=mix(vec3(.93,.9,1.04),vec3(1.05,1.01,.93),n.y*.5+.5);c.rgb=c.rgb*l*sky+rim*vec3(.11,.12,.19);' +
+    'if(receive<.5)c.rgb+=pow(max(dot(n,normalize(L+v)),0.),28.)*.14;}' +
     'if(receive>.5){vec3 q=S.xyz/S.w*.5+.5;float s=1.;if(shadows>.5&&q.x>0.&&q.x<1.&&q.y>0.&&q.y<1.)' +
     's=(lit(vec2(-1.,-.5),q)+lit(vec2(.5,-1.),q)+lit(vec2(1.,.5),q)+lit(vec2(-.5,1.),q))*.25;' +
     'c.rgb*=mix(vec3(.55,.57,.7),vec3(1.),s);c.rgb*=1.1-.52*smoothstep(3.5,13.,length(W.xz*vec2(1.25,.75)));}' +
@@ -178,13 +178,80 @@
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.activeTexture(gl.TEXTURE0);
 
-    var solid = [], clear = [];
+    var solid = [], clear = [], parts = [], part = null;
+    /* what is queued until the next R.part or R.end is one body: only its outer edge is outlined, so it has no seams.
+       `where` is where it stands, so that far bodies are painted first */
+    R.part = function (where) { part = { where: where, items: [], n: parts.length }; parts.push(part); };
+    R.end = function () { part = null; };
+    /* a smooth skin along a curve: points to pass through and the [side, other] radius at each. o.side says which way the first radius goes */
+    var pool = [], used = 0, strips = {}, circles = {}, path = [], size = [];
+    function strip(rows, cols) {
+      var key = rows + 'x' + cols;
+      if (strips[key]) return strips[key];
+      var idx = [];
+      for (var r = 0; r < rows; r++) for (var c = 0; c < cols; c++) { var a = r * (cols + 1) + c, b = a + cols + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); }
+      var i = gl.createBuffer();
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, i); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(idx), gl.STATIC_DRAW);
+      return (strips[key] = { i: i, count: idx.length });
+    }
+    function circle(cols) {
+      if (!circles[cols]) { circles[cols] = []; for (var c = 0; c <= cols; c++) circles[cols].push([Math.cos(c / cols * Math.PI * 2), Math.sin(c / cols * Math.PI * 2)]); }
+      return circles[cols];
+    }
+    function spline(a, b, c, d, u) { return 0.5 * (2 * b + (c - a) * u + (2 * a - 5 * b + 4 * c - d) * u * u + (3 * b - a - 3 * c + d) * u * u * u); }
+    /* this runs for every limb of every goose in every frame, so it makes no throwaway arrays per point */
+    R.loft = function (points, radii, color, o) {
+      o = o || {};
+      var n = points.length, thick = 0, i, r, c;
+      for (i = 0; i < n; i++) thick = Math.max(thick, radii[i][0], radii[i][1]);
+      var cols = thick < 0.07 ? 8 : 14, steps = thick < 0.07 ? 3 : 5, rows = (n - 1) * steps, wide = cols + 1;
+      for (r = 0; r <= rows; r++) {
+        i = Math.min(n - 2, Math.floor(r / steps));
+        var u = r / steps - i, p0 = points[i ? i - 1 : 0], p1 = points[i], p2 = points[i + 1], p3 = points[Math.min(n - 1, i + 2)];
+        var at = path[r] || (path[r] = [0, 0, 0]), wh = size[r] || (size[r] = [0, 0]);
+        for (c = 0; c < 3; c++) at[c] = spline(p0[c], p1[c], p2[c], p3[c], u);
+        wh[0] = radii[i][0] + (radii[i + 1][0] - radii[i][0]) * u; wh[1] = radii[i][1] + (radii[i + 1][1] - radii[i][1]) * u;
+      }
+      var v = new Float32Array((rows + 1) * wide * 8), ring = circle(cols), hint = o.side || [1, 0, 0], sx = hint[0], sy = hint[1], sz = hint[2];
+      var ends = [0, 0, 0, 0, 0, 0];
+      for (r = 0; r <= rows; r++) {
+        var a = path[r ? r - 1 : 0], b = path[r < rows ? r + 1 : rows], tx = b[0] - a[0], ty = b[1] - a[1], tz = b[2] - a[2];
+        var l = Math.sqrt(tx * tx + ty * ty + tz * tz) || 1; tx /= l; ty /= l; tz /= l;
+        var dot = sx * tx + sy * ty + sz * tz, fx = sx - tx * dot, fy = sy - ty * dot, fz = sz - tz * dot;          /* carried along, so it never twists */
+        l = Math.sqrt(fx * fx + fy * fy + fz * fz);
+        if (l < 0.05) { fx = ty; fy = -tx; fz = 0; l = Math.sqrt(fx * fx + fy * fy) || 1; }
+        sx = fx / l; sy = fy / l; sz = fz / l;
+        var ox = sy * tz - sz * ty, oy = sz * tx - sx * tz, oz = sx * ty - sy * tx;
+        if (r === 0) { ends[0] = -tx; ends[1] = -ty; ends[2] = -tz; }
+        if (r === rows) { ends[3] = tx; ends[4] = ty; ends[5] = tz; }
+        for (c = 0; c <= cols; c++) {
+          var x = ring[c][0] * size[r][0], y = ring[c][1] * size[r][1], k = (r * wide + c) * 8;
+          v[k] = path[r][0] + sx * x + ox * y; v[k + 1] = path[r][1] + sy * x + oy * y; v[k + 2] = path[r][2] + sz * x + oz * y;
+        }
+      }
+      for (r = 0; r <= rows; r++) for (c = 0; c <= cols; c++) {
+        var here = (r * wide + c) * 8;
+        if (r === 0 || r === rows) { var e = r ? 3 : 0; v[here + 3] = ends[e]; v[here + 4] = ends[e + 1]; v[here + 5] = ends[e + 2]; continue; }
+        var up = here + wide * 8, down = here - wide * 8, on = (r * wide + (c + 1) % cols) * 8, back = (r * wide + (c + cols - 1) % cols) * 8;
+        var ux = v[up] - v[down], uy = v[up + 1] - v[down + 1], uz = v[up + 2] - v[down + 2];
+        var wx = v[on] - v[back], wy = v[on + 1] - v[back + 1], wz = v[on + 2] - v[back + 2];
+        var nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx, len = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+        v[here + 3] = nx / len; v[here + 4] = ny / len; v[here + 5] = nz / len;
+      }
+      if (used === pool.length) pool.push({ v: gl.createBuffer() });
+      var m = pool[used++], st = strip(rows, cols);
+      m.i = st.i; m.count = st.count;
+      gl.bindBuffer(gl.ARRAY_BUFFER, m.v); gl.bufferData(gl.ARRAY_BUFFER, v, gl.DYNAMIC_DRAW);
+      R.draw(m, M(0, 0, 0, 1, 1, 1), color, o);
+    };
+    function meshOf(shape) { return typeof shape === 'string' ? R.meshes[shape] : shape; }
     /* queue one shape; see-through ones are drawn last. R.ink outlines what is queued while it is set */
     R.draw = function (shape, matrix, color, o) {
       o = o || {};
       if (R.about) matrix = aboutFace(matrix, R.about);
       var see = o.alpha !== undefined || o.see || o.add;
-      (see ? clear : solid).push([shape, matrix, color, o, see || o.flat || o.tex || o.receive ? 0 : o.ink !== undefined ? o.ink : R.ink]);
+      var list = see ? clear : part ? part.items : solid;
+      list.push([shape, matrix, color, o, see || o.flat || o.tex || o.receive ? 0 : o.ink !== undefined ? o.ink : R.ink]);
     };
     function corners(m) {
       gl.bindBuffer(gl.ARRAY_BUFFER, m.v);
@@ -194,7 +261,7 @@
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.i);
     }
     function paint(item, ink) {
-      var m = R.meshes[item[0]], x = item[1], o = item[3], c = item[2];
+      var m = meshOf(item[0]), x = item[1], o = item[3], c = item[2];
       corners(m);
       var a = [x[0], x[1], x[2]], b = [x[4], x[5], x[6]], d = [x[8], x[9], x[10]];
       var n1 = cross(b, d), n2 = cross(d, a), n3 = cross(a, b);
@@ -224,10 +291,10 @@
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
         gl.useProgram(depth.p);
         gl.uniformMatrix4fv(depth.U.lvp, false, SUN);
-        solid.forEach(function (item) {
+        parts.reduce(function (all, q) { return all.concat(q.items); }, solid).forEach(function (item) {
           var o = item[3];
           if (o.receive || o.flat || o.tex || o.nocast) return;
-          var m = R.meshes[item[0]];
+          var m = meshOf(item[0]);
           corners(m);
           gl.uniformMatrix4fv(depth.U.m, false, item[1]);
           gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_SHORT, 0);
@@ -254,7 +321,7 @@
         scene(mul(close, view(inset.cam.p, inset.cam.t)), inset.cam.p, shading);
         gl.disable(gl.SCISSOR_TEST);
       }
-      solid = []; clear = [];
+      solid = []; clear = []; parts = []; part = null; used = 0;
     };
     function scene(through, eye, shading) {
       gl.useProgram(main.p);
@@ -263,15 +330,27 @@
       gl.uniform3f(U.eye, eye[0], eye[1], eye[2]);
       gl.uniform1i(U.tex, 0); gl.uniform1i(U.sun, 1);
       gl.uniform1f(U.shadows, shading ? 1 : 0);
-      solid.forEach(function (item) { paint(item); });
       /* outlines: the back of a slightly fatter copy peeks out around each shape */
-      gl.enable(gl.CULL_FACE);
-      solid.forEach(function (item) {
-        if (!item[4]) return;
-        gl.cullFace(R.meshes[item[0]].cw ? gl.BACK : gl.FRONT);
-        paint(item, item[4]);
+      var outline = function (items, pick) {
+        gl.enable(gl.CULL_FACE);
+        items.forEach(function (item) {
+          if (!item[4] || !pick(item[3])) return;
+          gl.cullFace(meshOf(item[0]).cw ? gl.BACK : gl.FRONT);
+          paint(item, item[4]);
+        });
+        gl.disable(gl.CULL_FACE);
+      };
+      solid.forEach(function (item) { paint(item); });
+      outline(solid, function () { return true; });
+      /* bodies, far to near: the outline goes down first without depth, so the body's own shapes cover every line inside it */
+      var far = function (q) { return Math.hypot(q.where[0] - eye[0], q.where[1] - eye[1], q.where[2] - eye[2]); };
+      parts.slice().sort(function (a, b) { return far(b) - far(a) || a.n - b.n; }).forEach(function (q) {
+        gl.depthMask(false);
+        outline(q.items, function (o) { return !o.edge; });
+        gl.depthMask(true);
+        q.items.forEach(function (item) { paint(item); });
+        outline(q.items, function (o) { return o.edge; });
       });
-      gl.disable(gl.CULL_FACE);
       gl.enable(gl.BLEND); gl.depthMask(false);
       clear.forEach(function (item) { gl.blendFunc(gl.SRC_ALPHA, item[3].add ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA); paint(item); });
       gl.depthMask(true);
@@ -346,7 +425,7 @@
   var WHITE = [1, 1, 1];
   /* the hall and the court. P is the card geometry, so the lines drawn are the lines judged */
   /* mood: { mat, edge, wall } colours for the goose's level, and party (0 to 1) for the disco lights */
-  G.court = function (R, P, tex, t, cheer, netShake, netEnd, mood) {
+  G.court = function (R, P, tex, t, cheer, netShake, mood) {
     var wallTint = mood.wall;
     R.draw('plane', M(0, -0.02, 0, 18, 1, 24), WHITE, { tex: tex.floor, receive: 1 });
     R.draw('plane', M(0, -0.008, 0, 7.1, 1, 14.4), mood.edge, { tex: tex.mat, receive: 1 });
@@ -357,14 +436,13 @@
       [P.SHORT, P.DOUBLES_LONG - L, P.DEPTH - L].forEach(function (y) { lay(-hw, hw, Math.min(s * y, s * (y + L)), Math.max(s * y, s * (y + L))); });
       lay(-L / 2, L / 2, Math.min(s * P.SHORT, s * P.DEPTH), Math.max(s * P.SHORT, s * P.DEPTH));
     });
-    /* net and posts; netEnd cuts the net short, so a side view is not looking through it */
-    var shake = netShake ? Math.sin(t * 38) * 0.05 * netShake : 0, end = netEnd === undefined ? hw : netEnd;
-    R.draw('wall', M((end - hw) / 2, 1.15, shake, end + hw, 0.76, 1), WHITE, { tex: tex.net, flat: 1, see: 1 });
-    R.draw('box', M((end - hw) / 2, 1.525, shake, end + hw, 0.055, 0.025), C.white, { flat: 1 });
-    [-hw - 0.04, netEnd === undefined ? hw + 0.04 : end].forEach(function (x) {
-      var r = x === netEnd ? 0.025 : 0.045;
-      R.draw('tube', M(x, 0.775, 0, r, 1.55, r), C.steel);
-      R.draw('sphere', M(x, 1.56, 0, r * 1.6, r * 1.6, r * 1.6), C.red, { ink: 0.01 });
+    /* net and posts: always the whole width, from the side too */
+    var shake = netShake ? Math.sin(t * 38) * 0.05 * netShake : 0;
+    R.draw('wall', M(0, 1.15, shake, P.WIDTH, 0.76, 1), WHITE, { tex: tex.net, flat: 1, see: 1 });
+    R.draw('box', M(0, 1.525, shake, P.WIDTH, 0.055, 0.025), C.white, { flat: 1 });
+    [-hw - 0.04, hw + 0.04].forEach(function (x) {
+      R.draw('tube', M(x, 0.775, 0, 0.045, 1.55, 0.045), C.steel);
+      R.draw('sphere', M(x, 1.56, 0, 0.072, 0.072, 0.072), C.red, { ink: 0.01 });
       R.draw('box', M(x, 0.04, 0, 0.3, 0.08, 0.5), C.grip);
     });
 
@@ -421,99 +499,189 @@
   function racket(R, tex, hand, head, facing) {
     var d = norm(sub(head, hand)), neck = [head[0] - d[0] * 0.17, head[1] - d[1] * 0.17, head[2] - d[2] * 0.17];
     R.draw('tube', between(hand, neck, 0.022), C.grip);
-    R.draw('tube', between(hand, [hand[0] + d[0] * 0.12, hand[1] + d[1] * 0.12, hand[2] + d[2] * 0.12], 0.034), C.red);
+    R.draw('tube', between([hand[0] - d[0] * 0.07, hand[1] - d[1] * 0.07, hand[2] - d[2] * 0.07], [hand[0] + d[0] * 0.13, hand[1] + d[1] * 0.13, hand[2] + d[2] * 0.13], 0.034), C.red);
     var up = d, fwd = norm(facing || [0, 0, 1]), side = norm(cross(up, fwd)), n = cross(side, up);
     var m = new Float32Array([side[0] * 0.14, side[1] * 0.14, side[2] * 0.14, 0, up[0] * 0.18, up[1] * 0.18, up[2] * 0.18, 0, n[0] * 0.14, n[1] * 0.14, n[2] * 0.14, 0, head[0], head[1], head[2], 1]);
     R.draw('ring', m, C.frame);
     R.draw('wall', mul(m, M(0, 0, 0, 1.9, 1.9, 1)), WHITE, { tex: tex.strings, flat: 1, see: 1 });
   }
+  /* feather fingers curled round something that runs along `along` */
+  function grip(R, at, along, col) {
+    var a = norm(cross(along, Math.abs(along[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0])), b = cross(along, a);
+    [-0.04, 0.012, 0.064].forEach(function (k, i) {
+      var c = [at[0] + along[0] * k, at[1] + along[1] * k, at[2] + along[2] * k], way = i % 2 ? b : a;
+      var p = function (u, v) { return [c[0] + a[0] * u + b[0] * v, c[1] + a[1] * u + b[1] * v, c[2] + a[2] * u + b[2] * v]; };
+      R.loft([p(-0.05, -0.02), p(-0.012, 0.052), p(0.048, 0.022), p(0.04, -0.035)], [[0.028, 0.028], [0.027, 0.027], [0.022, 0.022], [0.008, 0.008]], col, { side: way });
+    });
+  }
+  /* what each goose did last frame, so that feet step when it moves */
+  var walked = {};
+  function steps(id, x, z) {
+    var m = walked[id] || (walked[id] = { x: x, z: z, ph: 0, amp: 0 }), d = Math.hypot(x - m.x, z - m.z);
+    if (d < 0.4) { m.ph += d * 12; m.amp += ((d > 0.003 ? 1 : 0) - m.amp) * 0.25; }
+    else m.amp = 0;                                                            /* a new card: it did not walk there */
+    m.x = x; m.z = z;
+    return m;
+  }
 
-  /* the goose, facing +z. o: x, z, hop, lean (fall), flap, hand, head (racket), mad, honk, t (time) */
+  /* the goose, facing +z. o: x, z, hop, lean (fall), flap, hand, head (racket), hold (where the cork of a shuttle pinched in the other wing is, holdS its size, holdK 0 to 1),
+     look (a point to watch), face (which way the strings look), wave, mad, honk, id, t (time) */
   G.goose = function (R, tex, o) {
     var x = o.x, z = o.z, h = o.hop || 0, lean = o.lean || 0, t = o.t || 0, lady = o.lady;
     var rival = o.rival, coat = rival ? C.slate : lady ? C.rose : C.white, shade = rival ? C.slate2 : lady ? C.rose2 : C.cream;
     var band = rival ? C.blue : C.red, bow = rival ? C.blue : C.bow;
-    /* away: facing the other way. Hand and racket points are given where they are on court, so turn them back first */
+    /* away: facing the other way. Hand, racket and other points are given where they are on court, so turn them back first */
     var turn = function (p) { return o.away && p ? [2 * x - p[0], p[1], 2 * z - p[2]] : p; };
+    var gait = steps(o.id || 0, x, z), roll = lean + Math.sin(gait.ph) * 0.07 * gait.amp;
+    var hand = turn(o.hand), head = turn(o.head), look = turn(o.look);
+    /* the body goes with the stroke: it leans and rises after the racket hand */
+    var bend = hand ? [(hand[0] - x - 0.55) * 0.17, (hand[1] - h - 0.95) * 0.08, (hand[2] - z - 0.2) * 0.22] : [0, 0, 0];
+    var breathe = 1 + Math.sin(t * 3) * 0.012;
     if (o.away) R.about = [x, z];
-    /* a point of the body, tipped over sideways about the feet */
-    function at(px, py, pz) { var c = Math.cos(lean), s = Math.sin(lean); return [x + px * c - py * s, Math.max(0.1, px * s + py * c) + h, z + pz]; }
-    function ball(p, sx, sy, sz, col, ry, rx, rz) { R.draw('sphere', M(p[0], p[1], p[2], sx, sy, sz, ry || 0, rx || 0, (rz || 0) + lean), col); }
+    /* a point of the body, tipped over sideways about the feet; w is how much it follows the stroke */
+    function at(px, py, pz, w) {
+      var c = Math.cos(roll), s = Math.sin(roll); w = w || 0;
+      return [x + px * c - py * s + bend[0] * w, Math.max(0.1, px * s + py * c) + h + bend[1] * w, z + pz + bend[2] * w];
+    }
     G.shadow(R, x, z, 0.45 - Math.min(0.2, h * 0.3), 0.18);
-    R.ink = 0.016;
+    R.ink = 0.013;
+    R.part([x, 0.8, z]);
     /* legs and webbed feet */
     [-0.17, 0.17].forEach(function (s) {
-      R.draw('tube', between(at(s, 0.06, 0.02), at(s, 0.42, 0), 0.042), C.orange);
+      var lift = Math.max(0, Math.sin(gait.ph + (s > 0 ? Math.PI : 0))) * 0.1 * gait.amp;
+      var foot = function (px, py, pz) { var p = at(px, py, pz); p[1] += lift; return p; };
+      var cl = Math.cos(lean), sl = Math.sin(lean), flat = function (px, py, pz) { return lean ? foot(px, py, pz) : [x + px, py + h + lift, z + pz]; };
+      R.loft([flat(s, 0.04, 0.02), flat(s * 0.96, 0.22, -0.035), at(s * 0.9, 0.46, 0)], [[0.036, 0.036], [0.04, 0.04], [0.085, 0.085]], C.orange);
       [-0.45, 0, 0.45].forEach(function (toe) {
-        R.draw('sphere', between(at(s, 0.035, 0), at(s + Math.sin(toe) * 0.2, 0.03, Math.cos(toe) * 0.24), 0.05, 0.03), C.orange);
+        R.loft([flat(s, 0.04, -0.01), flat(s + Math.sin(toe) * 0.12, 0.03, Math.cos(toe) * 0.13), flat(s + Math.sin(toe) * 0.2, 0.022, Math.cos(toe) * 0.25)],
+          [[0.05, 0.032], [0.045, 0.026], [0.028, 0.018]], C.orange);
       });
+      R.draw('sphere', M(flat(s, 0.02, 0.1)[0], flat(s, 0.02, 0.1)[1], flat(s, 0.02, 0.1)[2], 0.09, 0.012, 0.11), C.dorange);
     });
-    ball(at(0, 0.68, -0.05), 0.42, 0.37, 0.52, coat, 0, -0.12);
-    ball(at(0, 0.63, 0.1), 0.34, 0.31, 0.4, coat);
-    [-0.3, 0, 0.3].forEach(function (s) { R.draw('cone', between(at(s * 0.3, 0.76, -0.45), at(s, 0.96 + (s ? -0.05 : 0.05), -0.82), 0.13, 0.05), s ? coat : shade); });
-    var headAt = at(0, 1.45 + (o.nod || 0), 0.45), hx = headAt[0], hy = headAt[1], hz = headAt[2];
-    R.draw('tube', between(at(0, 0.82, 0.28), headAt, 0.11), coat);
-    ball(headAt, 0.21, 0.2, 0.21, coat);
+    /* one skin from the tip of the tail to the chest, then one up the neck */
+    R.loft([at(0, 0.94, -0.76), at(0, 0.8, -0.57), at(0, 0.69, -0.32), at(0, 0.66, -0.03), at(0, 0.685, 0.23, 0.15), at(0, 0.75, 0.42, 0.25), at(0, 0.8, 0.5, 0.25)],
+      [[0.02, 0.012], [0.17 * breathe, 0.1], [0.36, 0.3 * breathe], [0.43, 0.37 * breathe], [0.37, 0.34 * breathe], [0.23, 0.24], [0.02, 0.02]], coat);
+    /* a small fan of tail feathers, so that from behind it is a tail and not a button */
+    [-1, 1].forEach(function (s) { R.loft([at(s * 0.07, 0.75, -0.52), at(s * 0.15, 0.85, -0.67), at(s * 0.23, 0.96, -0.77)], [[0.085, 0.045], [0.06, 0.028], [0.008, 0.008]], shade); });
+    /* the head turns to watch */
+    var base = at(0, 1.45 + (o.nod || 0), 0.45, 1), yaw = 0, pitch = 0;
+    if (look) {
+      var dx = look[0] - base[0], dy = look[1] - base[1], dz = look[2] - base[2];
+      yaw = Math.max(-0.75, Math.min(0.75, Math.atan2(dx, Math.max(0.15, dz)) * 0.75));
+      pitch = Math.max(-0.5, Math.min(0.32, -Math.atan2(dy, Math.hypot(dx, dz)) * 0.7));
+    }
+    var hx = base[0] + Math.sin(yaw) * 0.05, hy = base[1] - pitch * 0.07, hz = base[2];
+    var cp = Math.cos(pitch), sp = Math.sin(pitch), cw = Math.cos(yaw), sw = Math.sin(yaw);
+    /* a point of the head, turned with it */
+    function hp(px, py, pz) { var y1 = py * cp - pz * sp, z1 = py * sp + pz * cp; return [hx + px * cw + z1 * sw, hy + y1, hz - px * sw + z1 * cw]; }
+    function ball(c, sx, sy, sz, col, opt, rz) { R.draw('sphere', M(c[0], c[1], c[2], sx, sy, sz, yaw, pitch, rz || 0), col, opt); }
+    R.loft([at(0, 0.7, 0.24, 0.1), at(0, 0.95, 0.43, 0.35), at(0, 1.15, 0.46, 0.6), at(0, 1.31, 0.42, 0.85), [hx, hy - 0.02, hz - 0.02]],
+      [[0.19, 0.19], [0.122, 0.122], [0.098, 0.098], [0.1, 0.1], [0.13, 0.13]], coat);
+    ball([hx, hy, hz], 0.215, 0.205, 0.222, coat);
+    /* a rounded bill, open when it honks */
+    var gape = o.honk ? 1 : 0;
+    R.loft([hp(0, -0.025, 0.13), hp(0, -0.045, 0.3), hp(0, -0.072 + gape * 0.04, 0.45), hp(0, -0.082 + gape * 0.05, 0.505)],
+      [[0.125, 0.085], [0.088, 0.052], [0.056, 0.028], [0.01, 0.008]], C.orange);
+    R.loft([hp(0, -0.075, 0.12), hp(0, -0.09 - gape * 0.07, 0.27), hp(0, -0.1 - gape * 0.15, 0.4), hp(0, -0.102 - gape * 0.17, 0.435)],
+      [[0.09, 0.045], [0.066, 0.028], [0.042, 0.02], [0.008, 0.006]], C.dorange);
+    if (o.honk) ball(hp(0, -0.105, 0.17), 0.06, 0.045, 0.06, C.red, { flat: 1 });
     if (lady) {
       /* a big bow */
-      [-1, 1].forEach(function (s) { R.draw('cone', between([hx + s * 0.34, hy + 0.3, hz - 0.02], [hx, hy + 0.22, hz - 0.02], 0.15, 0.07), bow); });
-      R.draw('sphere', M(hx, hy + 0.22, hz - 0.02, 0.085, 0.085, 0.085), bow);
+      [-1, 1].forEach(function (s) { R.draw('cone', between(hp(s * 0.34, 0.3, -0.02), hp(0, 0.22, -0.02), 0.15, 0.07), bow); });
+      ball(hp(0, 0.22, -0.02), 0.085, 0.085, 0.085, bow);
     } else {
       /* headband, with two ribbons flying */
-      R.draw('ring', M(hx, hy + 0.07, hz, 0.195, 0.195, 0.3, 0, Math.PI / 2 - 0.12, lean), band);
+      var bandAt = hp(0, 0.072, 0);
+      R.draw('ring', M(bandAt[0], bandAt[1], bandAt[2], 0.2, 0.2, 0.3, yaw, Math.PI / 2 - 0.12 + pitch, lean), band);
       [-1, 1].forEach(function (s) {
-        var f = Math.sin(t * 9 + s) * 0.05;
-        R.draw('box', between([hx + s * 0.04, hy + 0.07, hz - 0.19], [hx + s * 0.13 + f, hy - 0.04 + f, hz - 0.46], 0.075, 0.018), band);
+        var f = Math.sin(t * 9 + s) * 0.05, g2 = Math.sin(t * 9 + s - 1.4) * 0.06;
+        R.loft([hp(s * 0.03, 0.07, -0.19), hp(s * 0.08 + f * 0.5, 0.04 + f * 0.6, -0.31), hp(s * 0.13 + g2, -0.04 + g2, -0.47)],
+          [[0.045, 0.012], [0.04, 0.009], [0.02, 0.005]], band);
       });
     }
-    /* beak, nostrils and cheeks */
-    R.draw('cone', between([hx, hy - 0.025, hz + 0.15], [hx, hy - 0.075 + (o.honk ? 0.05 : 0), hz + 0.5], 0.115, 0.07), C.orange);
-    R.draw('cone', between([hx, hy - 0.085, hz + 0.13], [hx, hy - (o.honk ? 0.27 : 0.11), hz + 0.4], 0.085, 0.045), C.dorange);
-    if (o.honk) R.draw('sphere', M(hx, hy - 0.11, hz + 0.17, 0.06, 0.05, 0.06), C.red, { flat: 1 });
     R.ink = 0;
     var blink = (t % 3.4) > 3.28;
     [-1, 1].forEach(function (s) {
-      R.draw('sphere', M(hx + s * 0.028, hy - 0.022, hz + 0.31, 0.012, 0.009, 0.018), C.black, { flat: 1 });
-      R.draw('sphere', M(hx + s * 0.165, hy - 0.055, hz + 0.1, 0.045, 0.032, 0.045), C.pink, { flat: 1 });
-      var ex = hx + s * 0.092, ey = hy + 0.035, ez = hz + 0.172;
-      R.draw('sphere', M(ex, ey, ez, 0.06, blink ? 0.01 : 0.068, 0.042), C.white, { flat: 1, ink: 0.008 });
+      ball(hp(s * 0.03, -0.012, 0.315), 0.012, 0.008, 0.02, C.black, { flat: 1 });
+      ball(hp(s * 0.166, -0.052, 0.11), 0.046, 0.032, 0.046, C.pink, { flat: 1 });
+      var ex = s * 0.093, ey = 0.038, ez = 0.176;
+      ball(hp(ex, ey, ez), 0.062, blink ? 0.011 : 0.07, 0.045, C.white, { ink: 0.007, edge: true });
       if (!blink) {
-        R.draw('sphere', M(ex - s * 0.012, ey - 0.008, ez + 0.033, 0.031, 0.037, 0.018), C.black, { flat: 1 });
-        R.draw('sphere', M(ex - s * 0.022, ey + 0.009, ez + 0.05, 0.01, 0.011, 0.006), C.white, { flat: 1 });
+        ball(hp(ex - s * 0.012, ey - 0.008, ez + 0.036), 0.032, 0.038, 0.018, C.black, { flat: 1 });
+        ball(hp(ex - s * 0.022, ey + 0.01, ez + 0.054), 0.011, 0.012, 0.006, C.white, { flat: 1 });
       }
-      if (lady) [0, 1, 2].forEach(function (k) { R.draw('box', between([ex + s * (0.015 + k * 0.018), ey + 0.055 - k * 0.012, ez + 0.035], [ex + s * (0.05 + k * 0.035), ey + 0.125 - k * 0.028, ez + 0.035], 0.012), C.black, { flat: 1 }); });
-      else R.draw('box', M(ex, ey + 0.085, ez + 0.03, 0.13, 0.032, 0.035, 0, 0, s * (o.mad === false ? -0.15 : 0.42) + lean), C.black);
+      if (lady) [0, 1, 2].forEach(function (k) { R.draw('sphere', between(hp(ex + s * (0.012 + k * 0.018), ey + 0.056 - k * 0.012, ez + 0.036), hp(ex + s * (0.05 + k * 0.035), ey + 0.128 - k * 0.028, ez + 0.034), 0.009), C.black, { flat: 1 }); });
+      else {
+        var tip = (o.mad === false ? -0.15 : 0.34) * 0.065;
+        R.loft([hp(ex - s * 0.068, ey + 0.085 - tip, ez + 0.03), hp(ex, ey + 0.092, ez + 0.047), hp(ex + s * 0.068, ey + 0.085 + tip, ez + 0.022)],
+          [[0.012, 0.012], [0.019, 0.017], [0.008, 0.008]], C.black, { flat: 1 });
+      }
     });
-    R.ink = 0.016;
+    R.ink = 0.013;
     if (o.cape) R.draw('cone', between(at(0, 0.3 + Math.sin(t * 7) * 0.06, -0.85), at(0, 1.08, 0.08), 0.5, 0.07), C.red);
     if (o.crown) {
-      var cy = hy + 0.2, gold = C.frame;
-      R.draw('tube', M(hx, cy + 0.03, hz - 0.03, 0.12, 0.08, 0.12), gold);
-      [0, 1, 2, 3, 4].forEach(function (k) { var a = k * Math.PI * 0.4 + 0.3; R.draw('cone', M(hx + Math.cos(a) * 0.095, cy + 0.12, hz - 0.03 + Math.sin(a) * 0.095, 0.04, 0.11, 0.04), gold); });
-      R.draw('sphere', M(hx, cy + 0.04, hz + 0.09, 0.03, 0.03, 0.02), C.red, { flat: 1 });
+      var gold = C.frame, mid = hp(0, 0.23, -0.03);
+      R.draw('tube', M(mid[0], mid[1], mid[2], 0.12, 0.08, 0.12), gold);
+      [0, 1, 2, 3, 4].forEach(function (k) { var a = k * Math.PI * 0.4 + 0.3, c = hp(Math.cos(a) * 0.095, 0.32, -0.03 + Math.sin(a) * 0.095); R.draw('cone', M(c[0], c[1], c[2], 0.04, 0.11, 0.04), gold); });
+      ball(hp(0, 0.24, 0.09), 0.03, 0.03, 0.02, C.red, { flat: 1 });
     }
     if (o.shades) {
       [-1, 1].forEach(function (s) {
-        R.draw('box', M(hx + s * 0.095, hy + 0.035, hz + 0.232, 0.15, 0.085, 0.025, s * 0.25), C.black, { flat: 1 });
-        R.draw('box', M(hx + s * 0.11, hy + 0.055, hz + 0.248, 0.05, 0.014, 0.008, s * 0.25, 0, -0.4), C.white, { flat: 1 });
+        var l = hp(s * 0.095, 0.035, 0.236), g3 = hp(s * 0.11, 0.055, 0.252);
+        R.draw('box', M(l[0], l[1], l[2], 0.15, 0.085, 0.025, yaw + s * 0.25, pitch), C.black, { flat: 1 });
+        R.draw('box', M(g3[0], g3[1], g3[2], 0.05, 0.014, 0.008, yaw + s * 0.25, pitch, -0.4), C.white, { flat: 1 });
       });
-      R.draw('box', M(hx, hy + 0.06, hz + 0.245, 0.07, 0.018, 0.015), C.black, { flat: 1 });
+      var br = hp(0, 0.06, 0.249);
+      R.draw('box', M(br[0], br[1], br[2], 0.07, 0.018, 0.015, yaw, pitch), C.black, { flat: 1 });
     }
-    /* left wing flaps, right wing holds the racket */
-    var flap = o.flap || 0;
-    [0, 1, 2].forEach(function (k) {
-      ball(at(-0.43 - flap * (0.1 + k * 0.04) - k * 0.02, 0.76 + flap * (0.2 + k * 0.07) - k * 0.085, -0.02 - k * 0.11), 0.075, 0.13 - k * 0.012, 0.3, k === 1 ? coat : shade, 0, -0.3 - k * 0.1, -0.2 - flap * 1.1);
-    });
-    /* a hand held high, open: "not ready" */
+    /* wings: smooth and bending, each outlined as its own limb */
+    var flap = o.flap || 0, hold = o.hold ? turn(o.hold) : null, holdK = hold ? (o.holdK === undefined ? 1 : o.holdK) : 0;
+    var join = function (a, b, k) { return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]; };
+    /* a wing that reaches from the shoulder to a point, with the elbow out and low */
+    var reach = function (shoulder, to, out, col, ahead) {
+      var elbow = join(shoulder, to, 0.52); elbow[0] += out * 0.13; elbow[1] -= 0.11; elbow[2] += ahead === undefined ? -0.05 : ahead;
+      R.loft([shoulder, elbow, join(elbow, to, 0.72), to], [[0.12, 0.15], [0.085, 0.1], [0.06, 0.068], [0.038, 0.042]], col, { side: [0, 0, 1] });
+    };
+    R.part([x, 0.8, z]);
     if (o.wave) {
-      R.draw('tube', between(at(-0.34, 0.85, 0), at(-0.56, 1.55, 0.05), 0.11, 0.075), shade);
-      ball(at(-0.58, 1.72, 0.06), 0.15, 0.17, 0.06, coat);
-      [-1, 0, 1].forEach(function (k) { ball(at(-0.58 - k * 0.1, 1.93 - Math.abs(k) * 0.05, 0.06), 0.045, 0.14, 0.04, coat, 0, 0, k * 0.4); });
+      /* a hand held high, open: "not ready" */
+      var top = at(-0.6, 1.72, 0.08);
+      R.loft([at(-0.3, 0.84, 0.05), at(-0.54, 1.16, 0.02), top], [[0.1, 0.13], [0.08, 0.09], [0.075, 0.04]], shade, { side: [0, 0, 1] });
+      [-1, 0, 1].forEach(function (k) {
+        R.loft([top, at(-0.6 - k * 0.075, 1.87, 0.08), at(-0.6 - k * 0.14, 2.03 - Math.abs(k) * 0.05, 0.08)], [[0.05, 0.035], [0.045, 0.03], [0.024, 0.018]], coat);
+      });
+    } else if (holdK > 0.05) {
+      /* finger tips over the rim of the feathers, two of them reaching round to the far side, so it is seen to be held */
+      var size = o.holdS || 1.15, rim = 0.15 * size, top = [hold[0], hold[1] + 0.25 * size, hold[2]];
+      var shoulder = at(-0.24, 0.86, 0.3, 0.2), side = norm([shoulder[0] - top[0], 0, shoulder[2] - top[2] + 0.001]);
+      var wrist = [top[0] + side[0] * (rim + 0.06), top[1] + 0.05, top[2] + side[2] * (rim + 0.06)];
+      var now = join(at(-0.4, 0.74, -0.2), wrist, holdK), off = [now[0] - wrist[0], now[1] - wrist[1], now[2] - wrist[2]];
+      reach(shoulder, now, -1, shade, 0.2);
+      [-2.3, -0.85, 0.85, 2.3].forEach(function (a) {
+        var dx = side[0] * Math.cos(a) - side[2] * Math.sin(a), dz = side[0] * Math.sin(a) + side[2] * Math.cos(a);
+        var p = function (far, up) { return [top[0] + off[0] + dx * far, top[1] + off[1] + up, top[2] + off[2] + dz * far]; };
+        R.loft([now, p(rim * 1.08, 0.055), p(rim * 1.02, -0.05)], [[0.042, 0.042], [0.032, 0.032], [0.018, 0.018]], coat, { side: [0, 1, 0] });
+      });
+    } else {
+      /* folded along the body, or beating */
+      var wing = function (px, py, pz, far) { return at(px - flap * 0.5 * far, py + flap * 0.36 * far, pz + flap * 0.24 * far); };
+      R.loft([wing(-0.28, 0.87, 0.22, 0), wing(-0.43, 0.81, 0.04, 0.35), wing(-0.45, 0.75, -0.24, 0.65), wing(-0.37, 0.76, -0.47, 0.85), wing(-0.27, 0.86, -0.66, 1)],
+        [[0.03, 0.04], [0.085, 0.18], [0.07, 0.14 + flap * 0.04], [0.045, 0.075 + flap * 0.05], [0.008 + flap * 0.016, 0.008 + flap * 0.03]], shade);
+      [0, 1].forEach(function (k) {
+        R.loft([wing(-0.45, 0.72 - k * 0.07, -0.16, 0.6), wing(-0.42, 0.7 - k * 0.075, -0.42 - k * 0.03, 0.85), wing(-0.32, 0.72 - k * 0.07, -0.6 - k * 0.03, 1)],
+          [[0.04, 0.045], [0.03, 0.034], [0.006, 0.006]], k ? coat : shade);
+      });
     }
-    var hand = turn(o.hand) || at(0.6, 0.85, 0.2), head = turn(o.head) || at(0.82, 1.3, 0.3);
-    R.draw('tube', between(at(0.34, 0.82, 0.05), hand, 0.1, 0.06), shade);
-    ball(hand, 0.085, 0.07, 0.08, shade);
-    racket(R, tex, hand, head);
+    /* the racket wing */
+    var rest = at(0.62, 0.85, 0.2);
+    hand = hand || [rest[0], rest[1] + Math.sin(t * 3) * 0.012, rest[2]];
+    head = head || at(0.84, 1.32, 0.32);
+    R.part([x, 0.8, z]);
+    reach(at(0.28, 0.86, 0.12, 0.2), hand, 1, shade);
+    R.part([x, 0.8, z]);
+    racket(R, tex, hand, head, o.face && turn([x + o.face[0], o.face[1], z + o.face[2]]).map(function (v, i) { return v - [x, 0, z][i]; }));
+    grip(R, hand, norm(sub(head, hand)), coat);
+    R.end();
     R.ink = 0;
     R.about = null;
   };
