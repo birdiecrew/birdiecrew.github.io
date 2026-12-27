@@ -215,11 +215,25 @@
   P.CLEAR = 1.4;
   P.farRacket = function (g) { return [g[0] + 0.82, 1.35, g[1] + 0.35]; };
   P.nearRacket = function (g) { return [g[0] - 0.82, 1.35, g[1] - 0.35]; };          /* the same goose, facing the other way */
+  /* how far p is from the straight walk from a to b */
+  function offPath(p, a, b) {
+    var x = b[0] - a[0], z = b[1] - a[1], k = Math.max(0, Math.min(1, ((p[0] - a[0]) * x + (p[1] - a[1]) * z) / (x * x + z * z || 1)));
+    return Math.hypot(p[0] - a[0] - x * k, p[1] - a[1] - z * k);
+  }
+  /* where the nth goose on the near side is, t seconds into a line call: a rally's server walks to its place, unhurried */
+  P.nearAt = function (st, n, t) {
+    if (!st.start || n !== 0) return st.near[n];
+    var k = Math.max(0, Math.min(1, (t - st.segs[0].t0 - 0.15) / 1.15)), e = k * k * (3 - 2 * k);
+    return [st.start[0] + (st.near[0][0] - st.start[0]) * e, st.start[1] + (st.near[0][1] - st.start[1]) * e];
+  };
   P.stage = function (c, rnd) {
     var spot = [c.x - P.WIDTH / 2, 0.075, c.y];
     var far = function (p) { return Math.hypot(p[0] - spot[0], p[1] - spot[2]); };
-    var pick = function (list, taken) {
-      var free = function (p) { return far(p) >= P.CLEAR && !taken.some(function (q) { return Math.hypot(p[0] - q[0], p[1] - q[1]) < 1.3; }); };
+    var pick = function (list, taken, from) {
+      /* away from the spot and from each other; `from` is where the first one walks from, and nobody stands in its way */
+      var free = function (p) {
+        return far(p) >= P.CLEAR && !taken.some(function (q) { return Math.hypot(p[0] - q[0], p[1] - q[1]) < 1.3 || (from && offPath(p, from, q) < 1.3); });
+      };
       return list.filter(free)[0] || list.slice().sort(function (a, b) { return far(b) - far(a); })[0];
     };
     var st = { serve: c.serve, doubles: c.doubles, spot: spot };
@@ -236,12 +250,12 @@
     } else {
       st.far = c.doubles ? [[1.5, -3], [-1.5, -4.3]] : [[rnd() < 0.5 ? 0.6 : -0.9, -3.5]];
       var places = shuffle([[1.5, 3.4], [-1.5, 3.4], [0.6, 3.8], [1.8, 5.2], [-1.8, 5.2]], rnd).concat([[0.8, 1.4], [-0.7, 5.5], [2, 1.7], [-2, 1.7]]);
-      st.near = [pick(places, [])];
-      if (c.doubles) st.near.push(pick(places, st.near));
-      var last = c.doubles ? 1 : 0;
-      var smash = [st.far[last][0] + 0.6, 2.2, st.far[last][1] + 0.5];
       var sx = st.far[0][0] > 0 ? -1.1 : 1.1;
       st.start = [sx, 2.7];                           /* the first goose on the near side serves from here, then takes its place */
+      st.near = [pick(places, [])];
+      if (c.doubles) st.near.push(pick(places, st.near, st.start));
+      var last = c.doubles ? 1 : 0;
+      var smash = [st.far[last][0] + 0.6, 2.2, st.far[last][1] + 0.5];
       st.segs = [
         { t0: 0.6, t1: 1.6, by: ['near', 0], from: [sx - 0.12, 0.9, 2.15], to: P.farRacket(st.far[0]), high: 1.6 },
         { t0: 1.6, t1: 2.35, by: ['far', 0], from: P.farRacket(st.far[0]), to: P.nearRacket(st.near[0]), high: 1.9 },

@@ -86,6 +86,25 @@
     return { v: v, idx: idx };
   }
 
+  /* A shuttle's skirt is feathers, not a cup: sixteen round a cone, each a bare quill and then a vane with a round tip.
+     In a unit shape from y = -0.5 (by the cork, radius 1) to 0.5 (the tail, radius 2.2). `rows` is [y, half width in feathers]. */
+  function plumes(first, every, out, rows) {
+    var v = [], idx = [], step = Math.PI * 2 / 16;
+    for (var i = first; i < 16; i += every) {
+      var base = v.length / 8;
+      rows.forEach(function (row, j) {
+        var r = (1 + 1.2 * (row[0] + 0.5)) * out;
+        [-1, 1].forEach(function (side) {
+          var t = (i + side * row[1]) * step, n = norm([Math.cos(t), -1.2, Math.sin(t)]);
+          v.push(Math.cos(t) * r, row[0], Math.sin(t) * r, n[0], n[1], n[2], (side + 1) / 2, row[0] + 0.5);
+        });
+        if (j) { var a = base + (j - 1) * 2; idx.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); }
+      });
+    }
+    return { v: v, idx: idx };
+  }
+  var VANE = [[-0.14, 0.08], [0.06, 0.4], [0.26, 0.57], [0.4, 0.55], [0.47, 0.4], [0.5, 0.16]], QUILL = [[-0.5, 0.11], [0.1, 0.07], [0.44, 0.04]];
+
   var HEAD = '#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n';
   var VS = 'attribute vec3 p;attribute vec3 n;attribute vec2 t;uniform mat4 vp,m,lvp;uniform mat3 nm;uniform mediump float ink;varying vec3 N,W;varying vec2 T;varying vec4 S;' +
     'void main(){vec4 w=m*vec4(p,1.);N=nm*n;if(ink>0.)w.xyz+=normalize(N)*ink;W=w.xyz;T=t;S=lvp*w;gl_Position=vp*w;}';
@@ -145,7 +164,8 @@
       return m;
     }
     var R = { gl: gl, ink: 0, shadows: true, meshes: { sphere: mesh(sphere(), true), tube: mesh(tube(1)), cone: mesh(tube(0)), flare: mesh(tube(2.2)), disc: mesh(disc()),
-      ring: mesh(ring(0.09)), plane: mesh(plane()), wall: mesh(wall()), box: mesh(box()) } };
+      ring: mesh(ring(0.09)), plane: mesh(plane()), wall: mesh(wall()), box: mesh(box()),
+      vanes: mesh(plumes(0, 2, 1.035, VANE)), vanes2: mesh(plumes(1, 2, 1, VANE)), quills: mesh(plumes(0, 1, 1.05, QUILL)) } };
 
     /* a picture painted with the 2d canvas, sizes must be powers of two */
     R.texture = function (w, h, paint) {
@@ -518,8 +538,8 @@
   var walked = {};
   function steps(id, x, z) {
     var m = walked[id] || (walked[id] = { x: x, z: z, ph: 0, amp: 0 }), d = Math.hypot(x - m.x, z - m.z);
-    if (d < 0.4) { m.ph += d * 12; m.amp += ((d > 0.003 ? 1 : 0) - m.amp) * 0.25; }
-    else m.amp = 0;                                                            /* a new card: it did not walk there */
+    if (d < 0.4) { m.ph += d * 7; m.amp += ((d > 0.003 ? 1 : 0) - m.amp) * 0.2; }
+    else { m.amp = 0; m.t = undefined; }                                       /* a new card: it did not walk there */
     m.x = x; m.z = z;
     return m;
   }
@@ -532,7 +552,8 @@
     var band = rival ? C.blue : C.red, bow = rival ? C.blue : C.bow;
     /* away: facing the other way. Hand, racket and other points are given where they are on court, so turn them back first */
     var turn = function (p) { return o.away && p ? [2 * x - p[0], p[1], 2 * z - p[2]] : p; };
-    var gait = steps(o.id || 0, x, z), roll = lean + Math.sin(gait.ph) * 0.07 * gait.amp;
+    var gait = steps(o.id || 0, x, z), roll = lean + Math.sin(gait.ph) * 0.06 * gait.amp;
+    h += Math.abs(Math.sin(gait.ph)) * 0.035 * gait.amp;
     var hand = turn(o.hand), head = turn(o.head), look = turn(o.look);
     /* the body goes with the stroke: it leans and rises after the racket hand */
     var bend = hand ? [(hand[0] - x - 0.55) * 0.17, (hand[1] - h - 0.95) * 0.08, (hand[2] - z - 0.2) * 0.22] : [0, 0, 0];
@@ -570,6 +591,10 @@
       yaw = Math.max(-0.75, Math.min(0.75, Math.atan2(dx, Math.max(0.15, dz)) * 0.75));
       pitch = Math.max(-0.5, Math.min(0.32, -Math.atan2(dy, Math.hypot(dx, dz)) * 0.7));
     }
+    /* it turns there, and does not jump there */
+    var since = t - gait.t;
+    if (since >= 0 && since < 0.2) { var ease = 1 - Math.exp(-since * 14); yaw = gait.yaw + (yaw - gait.yaw) * ease; pitch = gait.pitch + (pitch - gait.pitch) * ease; }
+    gait.t = t; gait.yaw = yaw; gait.pitch = pitch;
     var hx = base[0] + Math.sin(yaw) * 0.05, hy = base[1] - pitch * 0.07, hz = base[2];
     var cp = Math.cos(pitch), sp = Math.sin(pitch), cw = Math.cos(yaw), sw = Math.sin(yaw);
     /* a point of the head, turned with it */
@@ -693,15 +718,45 @@
     R.about = null;
   };
 
+  /* The rings a shuttle is made of, [how far behind the cork, radius]: none of them may go under the floor. */
+  var SKIRT = [[0.06, 0.07], [0.27, 0.152]], CORK = 0.075;
+  /* Where a shuttle at p, cork first along dir, really is: never partly under the floor, and tipped over on its side
+     as it comes down. part is 'cork' or 'skirt' for one that has come apart; p is then where the cork would be. */
+  G.settle = function (p, dir, k, part) {
+    var s = k || 1, d = norm(dir), rings = part === 'cork' ? [] : SKIRT;
+    var flat = part === 'cork' ? 0 : -(SKIRT[1][1] - SKIRT[0][1]) / (SKIRT[1][0] - SKIRT[0][0]);
+    var low = (part === 'skirt' ? SKIRT[0][1] + flat * SKIRT[0][0] : CORK) * s;
+    var y = Math.max(low, p[1]), h = Math.hypot(d[0], d[2]), hx = h > 0.05 ? d[0] / h : 0.6, hz = h > 0.05 ? d[2] / h : 0.8;
+    var aim = function (dy) { var c = Math.sqrt(Math.max(0, 1 - dy * dy)); return [hx * c, dy, hz * c]; };
+    if (part !== 'cork') {
+      var down = Math.max(0, Math.min(1, 1 - (y - low) / (0.1 * s)));      /* the last little way, it tips over */
+      if (down > 0) d = norm([d[0] + (aim(flat)[0] - d[0]) * down, d[1] + (flat - d[1]) * down, d[2] + (aim(flat)[2] - d[2]) * down]);
+    }
+    var clear = function (dy) { return rings.every(function (r) { return y - dy * r[0] * s - r[1] * s * Math.sqrt(Math.max(0, 1 - dy * dy)) >= -0.002; }); };
+    if (!clear(d[1])) {
+      var good = -1, bad = d[1];                                            /* tail higher until it is clear */
+      for (var i = 0; i < 12; i++) { var mid = (good + bad) / 2; if (clear(mid)) good = mid; else bad = mid; }
+      d = aim(good);
+    }
+    return { p: [p[0], y, p[2]], d: d };
+  };
   /* a shuttle at p, cork first along dir */
-  G.shuttle = function (R, p, dir, k) {
-    var d = norm(dir), s = k || 1;
+  G.shuttle = function (R, p, dir, k, part) {
+    var s = k || 1, now = G.settle(p, dir, s, part), d = now.d;
+    p = now.p;
     var at = function (t) { return [p[0] - d[0] * t * s, p[1] - d[1] * t * s, p[2] - d[2] * t * s]; };
-    var ink = 0.008 * s;
-    R.draw('sphere', M(p[0], p[1], p[2], 0.075 * s, 0.075 * s, 0.075 * s), C.cream, { ink: ink });
-    R.draw('tube', between(at(0.03), at(0.075), 0.079 * s), C.red);
-    R.draw('flare', between(at(0.07), at(0.25), 0.068 * s), C.white, { ink: ink });
-    R.draw('tube', between(at(0.165), at(0.18), 0.114 * s), C.red);
+    if (part !== 'skirt') {
+      R.draw('sphere', M(p[0], p[1], p[2], CORK * s, CORK * s, CORK * s), C.cream, { ink: 0.008 * s });
+      R.draw('tube', between(at(0.03), at(0.072), 0.079 * s), C.red);
+    }
+    if (part !== 'cork') {
+      var m = between(at(SKIRT[0][0]), at(SKIRT[1][0]), 0.069 * s);
+      R.draw('vanes', m, C.white, { ink: 0 });
+      R.draw('vanes2', m, [0.84, 0.87, 0.93], { ink: 0 });
+      R.draw('quills', m, [0.87, 0.78, 0.58], { ink: 0 });
+      R.draw('tube', between(at(0.098), at(0.108), 0.089 * s), C.red, { ink: 0 });      /* the two threads that hold them */
+      R.draw('tube', between(at(0.138), at(0.146), 0.104 * s), C.red, { ink: 0 });
+    }
   };
   window.PLAY3D = G;
 })();

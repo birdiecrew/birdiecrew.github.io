@@ -145,6 +145,63 @@ test('every corner of every goose is a real point, before and after the screen i
     }
   } finally { [global.window, global.document] = saved; }
 });
+test('no goose walks through or stands inside another in a line call', () => {
+  const r = P.random(9);
+  for (let i = 0; i < 300; i++) {
+    for (const c of all) {
+      const st = P.stage(c, r);
+      for (let s = 0; s <= st.land; s += 0.05) {
+        for (const side of [st.far, st.near.map((g, n) => P.nearAt(st, n, s))]) {
+          if (side.length < 2) continue;
+          const gap = Math.hypot(side[0][0] - side[1][0], side[0][1] - side[1][1]);
+          assert(gap >= 1.2, c.kind + ': ' + gap.toFixed(2) + ' m apart at ' + s.toFixed(2) + ' s');
+        }
+      }
+    }
+  }
+});
+test('a shuttle is never partly under the floor, and both pieces of a broken one end up lying on it', () => {
+  const saved = global.window;
+  global.window = {};
+  try {
+    delete require.cache[require.resolve('../assets/play3d.js')];
+    require('../assets/play3d.js');
+    const G = global.window.PLAY3D;
+    for (const part of [undefined, 'skirt', 'cork']) {
+      for (const k of [1, 1.15, 1.6]) {
+        for (let y = 0; y < 0.6; y += 0.01) {
+          for (const dir of [[0, -1, 0], [1, -0.1, -0.35], [0, -0.4, 1], [0.3, 0.9, 0.2], [0, 1, 0]]) {
+            const { p, d } = G.settle([0, y, 0], dir, k, part);
+            const rings = (part === 'skirt' ? [] : [[0, 0.075]]).concat(part === 'cork' ? [] : [[0.06, 0.07], [0.27, 0.152]]);
+            for (const [t, r] of rings) {
+              const lowest = p[1] - d[1] * t * k - r * k * (t ? Math.sqrt(1 - d[1] * d[1]) : 1);
+              assert(lowest > -0.005, `${part || 'whole'} at ${y.toFixed(2)} pointing ${dir} is ${lowest.toFixed(3)} under`);
+            }
+          }
+        }
+        /* down on the floor it lies on its side, whichever way it came */
+        if (part !== 'cork') assert(G.settle([0, 0, 0], [0, -1, 0], k, part).d[1] > -0.45, 'lies flat');
+      }
+    }
+  } finally { global.window = saved; }
+  for (const u of P.SCENES.filter((x) => !['serveCaught', 'netStuck', 'broken'].includes(x.id))) {
+    const sc = V.SCENES[u.id];
+    assert(V.sceneAt(sc, V.LOOP).s[1] < 0.1, u.id + ' ends with the shuttle on the floor');
+  }
+});
+test('an arm never jumps from one pose to another between two frames', () => {
+  const far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  for (const u of P.SCENES) {
+    const sc = V.SCENES[u.id], lead = u.serve ? 0 : V.LEAD;
+    if (!sc.other && !sc.foe && !lead) continue;
+    let last = null;
+    for (let T = 0; T <= lead + (sc.loop || V.LOOP); T += 1 / 60) {
+      const now = V.foeAt(sc, T, lead);
+      if (last && last.h && now.h) assert(far(now.h, last.h) < 0.2, u.id + ' at ' + T.toFixed(2) + ' s: ' + far(now.h, last.h).toFixed(2) + ' m in a frame');
+      last = now;
+    }
+  }
+});
 test('a serve that gets over the net comes down in the diagonal service court, clear of its lines', () => {
   for (const u of P.SCENES.filter((x) => x.serve && x.id !== 'serveMiss' && x.id !== 'serveCaught')) {
     const sc = V.SCENES[u.id], down = V.sceneAt(sc, sc.keys[sc.keys.length - 1].t).s;

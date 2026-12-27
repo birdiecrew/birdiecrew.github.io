@@ -480,7 +480,8 @@
         var pulse = 0.17 + (calm ? 0 : Math.sin(clock * 6) * 0.025);
         R.draw('ring', G.M(spot[0], 0.012, spot[2], pulse, pulse, 0.02, 0, Math.PI / 2), G.colors.yellow, { flat: 1 });
         if (!flying) {
-          G.shuttle(R, [spot[0] + (spot[0] > 0 ? -0.28 : 0.28), 0.085, spot[2] + 0.1], [spot[0] > 0 ? 1 : -1, -0.1, -0.35], 1);
+          var roll = ease((t2 - st.land) / 0.3), way = spot[0] > 0 ? -1 : 1;           /* it bounces off the spot, so the line shows */
+          G.shuttle(R, [spot[0] + way * 0.34 * roll, 0.085 + 0.1 * Math.sin(roll * Math.PI), spot[2] + 0.1 * roll], [-way, -0.1, -0.35], lerp(1.6, 1, roll));
           var lastSeg = st.segs[st.segs.length - 1];                      /* the path of the last shot, as dots */
           for (i = 1; i < 14; i++) { var dot = flight(lastSeg.from, spot, i / 14, lastSeg.high); R.draw('sphere', G.M(dot[0], dot[1], dot[2], 0.04, 0.04, 0.04), [1, 0.93, 0.6], { flat: 1, alpha: 0.8 }); }
         }
@@ -506,8 +507,14 @@
         });
       };
       var lookAt = flying ? shuttleAt : spot;
+      /* weight from foot to foot, and a little split step as the other side hits */
+      var ready = function (side, n) {
+        var up = flying && !calm ? Math.abs(Math.sin(clock * 4.5 + n * 1.7 + (side === 'far' ? 0.8 : 0))) * 0.025 : 0;
+        st.segs.forEach(function (sg) { var tau = t2 - sg.t0; if (sg.by[0] !== side && tau > 0 && tau < 0.3) up += 0.08 * Math.sin(tau / 0.3 * Math.PI); });
+        return up;
+      };
       st.far.forEach(function (at, n) {
-        var o = { x: at[0], z: at[1], t: clock + n * 1.3, flap: 0, look: lookAt };
+        var o = { x: at[0], z: at[1], t: clock + n * 1.3, flap: 0, look: lookAt, hop: ready('far', n) };
         swing(o, 'far', n, 1);
         if (st.serve && n === 0) serverHolds(o);
         if (down2 >= 0 && down2 < 3) { o.lean = -1.35 * ease(down2 / 0.3); o.x += 0.9 * ease(down2 / 0.35); o.hop = 0.25 * Math.sin(Math.min(1, down2 / 0.35) * Math.PI); o.honk = true; o.head = o.hand = o.look = o.hold = null; }
@@ -515,13 +522,9 @@
         G.goose(R, tex, dress(wear(n, o)));
       });
       st.near.forEach(function (at, n) {
-        var o = { x: at[0], z: at[1], away: true, rival: true, t: clock + 2 + n * 1.3, look: lookAt };
-        if (st.start && n === 0 && t2 < st.segs[1].t0) {
-          /* it serves from below, then moves to its place */
-          var w = ease((t2 - st.segs[0].t0 - 0.15) / 0.75);
-          o.x = lerp(st.start[0], at[0], w); o.z = lerp(st.start[1], at[1], w);
-          serverHolds(o);
-        }
+        var here = P.nearAt(st, n, t2);
+        var o = { x: here[0], z: here[1], away: true, rival: true, t: clock + 2 + n * 1.3, look: lookAt, hop: ready('near', n) };
+        if (st.start && n === 0) serverHolds(o);              /* it serves from below, then walks to its place */
         swing(o, 'near', n, -1);
         G.goose(R, tex, wear(2 + n, o));
       });
@@ -583,7 +586,7 @@
     name(speech, words ? words.at : null);
     names(marks, shuttleAt, words);
 
-    var k2 = calm ? 1 : 1 - Math.exp(-dt * 5);
+    var k2 = calm ? 1 : 1 - Math.exp(-dt * 4);
     cam.p = mix(cam.p, want.p, k2); cam.t = mix(cam.t, want.t, k2);
     /* keep the court in the part of the screen the card leaves free: above it, or left of it in a wide window */
     var h = canvas.clientHeight || 1, w = canvas.clientWidth || 1, docked = card.offsetLeft > w * 0.3;
@@ -607,14 +610,15 @@
       if (S.mode === 'ask' && clock - S.t0 >= S.wait) card.classList.remove('waiting');
     }
   }
-  /* a shuttle that has come apart: the base flies on, the feathers drift */
+  /* a shuttle that has come apart: the cork flies on and drops, the feathers rock down and lie where they land */
   function broken(p, age) {
-    var cork = [p[0], Math.max(0.09, p[1] - 0.6 * age - 2.6 * age * age), p[2] + 1.3 * Math.min(age, 0.9)];
-    var tuft = [p[0] + Math.sin(age * 9) * 0.12, Math.max(0.12, p[1] - 0.75 * age), p[2] - 0.35 * Math.min(age, 1)];
-    R.draw('sphere', G.M(cork[0], cork[1], cork[2], 0.11, 0.11, 0.11), [0.96, 0.92, 0.82]);
-    R.draw('ring', G.M(cork[0], cork[1], cork[2], 0.114, 0.114, 0.22, 0, Math.PI / 2), G.colors.red);
-    R.draw('flare', G.between(tuft, [tuft[0] + Math.sin(age * 6) * 0.14, tuft[1] + 0.42, tuft[2] - 0.12], 0.075), [1, 1, 1]);
-    G.shadow(R, cork[0], cork[2], 0.1, 0.3); G.shadow(R, tuft[0], tuft[2], 0.14, 0.25);
+    var cork = [p[0], p[1] - 0.6 * age - 2.6 * age * age, p[2] + 1.3 * Math.min(age, 0.9)];
+    var y = p[1] - 2.3 * age, air = Math.max(0, Math.min(1, (y - 0.1) / 0.6)), sway = Math.sin(age * 9) * air;
+    var tuft = [p[0] + sway * 0.14, y, p[2] - 0.35 * Math.min(age, 1)];
+    G.shuttle(R, cork, [0, -0.4 - age, 1], 1.5, 'cork');
+    G.shuttle(R, tuft, [sway * 0.8 + 0.3 * (1 - air), -1, 0.4], 1.5, 'skirt');
+    var lies = G.settle(tuft, [sway * 0.8 + 0.3 * (1 - air), -1, 0.4], 1.5, 'skirt');
+    G.shadow(R, cork[0], cork[2], 0.1, 0.3); G.shadow(R, lies.p[0] - lies.d[0] * 0.27, lies.p[2] - lies.d[2] * 0.27, 0.16, 0.25);
     burst(p, age);
   }
   /* a little star where something is struck */
