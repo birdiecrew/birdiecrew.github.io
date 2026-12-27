@@ -382,6 +382,7 @@
       want = { p: [sc.x + v[2], v[0] + 0.8, v[1] + v[2] * 0.08 + turn], t: [sc.x + 0.3, v[0], v[1]] };
       var wide = { p: [4.6, 5.1, -10.6], t: [-0.1, 0.7, 0] };   /* from behind the goose, so both ends are in the picture, on a phone too */
       if (sc.wide) want = wide;
+      if (sc.cam) want = sc.cam;
       var hop = sc.jump ? sc.jump * ease((t - 0.8) / 0.45) * (1 - ease((t - 2) / 0.4)) : 0;
       g = { x: goose.x = sc.x, z: goose.z = sc.walk ? V.walkAt(sc, t) : sc.z, hand: now.h, head: now.r, hop: hop, flap: 0 };
       if (pre) {
@@ -420,7 +421,7 @@
       if (lead || sc.other) {
         /* the goose across the net: it serves or returns, swings through the shuttle, or holds up a wing */
         var foe = V.foeAt(sc, T, lead), o2 = { x: foe.x, z: foe.z, head: foe.r, hand: foe.h, away: true, rival: true, t: clock + 0.7 };
-        if (sc.other && sc.other.wave) o2.wave = t > sc.other.wave[0] && t < sc.other.wave[1];
+        if (sc.other && sc.other.wave) o2.wave = t < sc.other.wave[1] ? ease((t - sc.other.wave[0]) / 0.45) : 0;
         if (sc.jolt && t > sc.jolt[0] && t < sc.jolt[1]) { o2.hop = Math.abs(Math.sin((t - sc.jolt[0]) * 8)) * 0.5; o2.flap = Math.abs(Math.sin(clock * 20)); o2.honk = true; }
         G.goose(R, tex, wear(2, held === 2 ? pinch(o2) : o2));
       }

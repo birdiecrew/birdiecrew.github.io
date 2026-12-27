@@ -120,6 +120,39 @@ test('no goose has a foot on a line, except the one faulted for it; a server and
     }
   }
 });
+test('every corner of every goose is a real point, before and after the screen is first drawn (a phone pulls a broken one across the court)', () => {
+  const uploads = [], anything = () => new Proxy(function () {}, { get: (t, k) => k === Symbol.toPrimitive ? () => 0 : anything(), apply: () => anything(), set: () => true });
+  const constants = { ARRAY_BUFFER: 1, ELEMENT_ARRAY_BUFFER: 2, FRAMEBUFFER_COMPLETE: 3 };
+  const gl = new Proxy({}, { get: (t, k) => k in constants ? constants[k]
+    : k === 'bufferData' ? (target, data) => { if (target === 1) uploads.push(data); }
+    : k === 'getProgramParameter' ? () => true : k === 'checkFramebufferStatus' ? () => 3 : () => ({}) });
+  const saved = [global.window, global.document];
+  global.window = { devicePixelRatio: 2 };
+  global.document = { createElement: () => ({ getContext: anything }) };
+  try {
+    delete require.cache[require.resolve('../assets/play3d.js')];
+    require('../assets/play3d.js');
+    const G = global.window.PLAY3D, R = G.init({ getContext: () => gl, clientWidth: 400, clientHeight: 800 });
+    const tex = G.scenery(R);
+    const poses = [{}, { away: true, rival: true, wave: 0.5 }, { wave: 1, crown: true, cape: true }, { lady: true, shades: true, honk: true, flap: 1 },
+      { hold: [0.2, 0.9, 0.6], holdK: 1, look: [0, 2, 3] }, { lean: -1.3 }];
+    for (let frame = 0; frame < 2; frame++) {
+      uploads.length = 0;
+      poses.forEach((o, i) => G.goose(R, tex, Object.assign({ x: 0.5, z: -2, t: 1, id: i + 1 }, o)));
+      assert(uploads.length > 100, 'the geese were drawn');
+      assert(uploads.every((v) => v.every(Number.isFinite)), 'a corner is not a number, on frame ' + frame);
+      R.render({ p: [0, 5, -10], t: [0, 0, 0] }, 0, [0, 0, 0]);
+    }
+  } finally { [global.window, global.document] = saved; }
+});
+test('a serve that gets over the net comes down in the diagonal service court, clear of its lines', () => {
+  for (const u of P.SCENES.filter((x) => x.serve && x.id !== 'serveMiss' && x.id !== 'serveCaught')) {
+    const sc = V.SCENES[u.id], down = V.sceneAt(sc, sc.keys[sc.keys.length - 1].t).s;
+    assert(down[1] < 0.1, u.id + ' lands');
+    assert(down[0] * sc.x < 0 && Math.abs(down[0]) > 0.15 && Math.abs(down[0]) < P.WIDTH / 2 - P.ALLEY - 0.15, u.id + ' diagonally across');
+    assert(down[2] > P.SHORT + 0.3 && down[2] < P.DOUBLES_LONG - 0.15, u.id + ' past the short service line, not too long');
+  }
+});
 test('a moment in play opens with the serve and its return, served from below and diagonally, so it is not taken for a serve', () => {
   for (const u of P.SCENES.filter((x) => !x.serve)) {
     const sc = V.SCENES[u.id], first = V.sceneAt(sc, 0).s;
