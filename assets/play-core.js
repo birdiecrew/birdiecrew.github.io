@@ -118,6 +118,7 @@
     U('shout', 'fault', '13.4.5', 'Cố ý hét làm phân tâm là lỗi'),
     U('gesture', 'fault', '13.4.5', 'Múa may làm đối thủ phân tâm là lỗi'),
     U('netBlock', 'fault', '13.4.4', 'Chắn vợt sát lưới, cản cú đánh là lỗi'),
+    U('netGuard', 'ok', '13.4.4', 'Giơ vợt không chạm, không cản: được'),
     U('underReach', 'fault', '13.4.3', 'Thò qua dưới lưới cản đối thủ là lỗi'),
     /* a raised hand is "not ready" in the BWF's instructions to umpires (5.10.3.1) */
     U('notReady', 'let', '14.2.1', 'Giơ tay là chưa sẵn sàng: đánh lại', true),
