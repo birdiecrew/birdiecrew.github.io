@@ -79,7 +79,8 @@
     var placed = [], hot = shuttle && R.project(shuttle);
     for (var i = 0; i < tags.length; i++) {
       var el = tags[i], m = marks[i];
-      el.hidden = !m || !!words && Math.abs(words.at[0] - m.at[0]) < 0.1 && Math.abs(words.at[2] - m.at[2]) < 0.1;
+      var talking = !!m && !!words && Math.abs(words.at[0] - m.at[0]) < 0.1 && Math.abs(words.at[2] - m.at[2]) < 0.1;
+      el.hidden = !m || talking && !m.blame;
       if (el.hidden) continue;
       var p = R.project(m.at);
       placed.forEach(function (o) { if (Math.abs(p[0] - o[0]) < 80 && Math.abs(p[1] - o[1]) < 20) p[1] = o[1] - 20; });
@@ -87,7 +88,10 @@
       el.hidden = p[0] > card.offsetLeft && p[1] > card.offsetTop;            /* never on top of the buttons */
       el.textContent = S.cast[m.who].n;
       el.style.left = p[0] + 'px'; el.style.top = p[1] + 'px';
-      el.classList.toggle('faint', !!hot && Math.abs(hot[0] - p[0]) < 48 && Math.abs(hot[1] - p[1] + 9) < 24);
+      /* anything being said right there goes above the red name, its own words or its partner's */
+      if (m.blame && words && Math.abs(parseFloat(speech.style.left) - p[0]) < 70 && Math.abs(parseFloat(speech.style.top) - p[1]) < 30) speech.style.top = (p[1] - 30) + 'px';
+      el.classList.toggle('blame', m.blame);
+      el.classList.toggle('faint', !m.blame && !!hot && Math.abs(hot[0] - p[0]) < 48 && Math.abs(hot[1] - p[1] + 9) < 24);
     }
   }
   function muteIcon() { mute.textContent = muted ? '🔇' : '🔊'; tuneBtn.className = 'g-mute g-tune' + (muted || noMusic ? ' off' : ''); }
@@ -95,6 +99,7 @@
   /* the words outside the card */
   function labels() {
     document.documentElement.lang = L.now;
+    document.title = tr('VM Badminton | Cầu Khó Đỡ');
     mute.setAttribute('aria-label', tr('Âm thanh')); tuneBtn.setAttribute('aria-label', tr('Nhạc')); tag.textContent = tr('1,15 m');
     loupe.firstChild.setAttribute('aria-label', tr('Xem lại'));
     Array.prototype.forEach.call(app.querySelectorAll('[data-lang]'), function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-lang') === L.now)); });
@@ -115,8 +120,8 @@
 
   /* the umpire's four calls, always in the same places; a swipe or an arrow key goes the way the arrow on the button points */
   var NAMES = { fault: 'LỖI', ok: 'HỢP LỆ', out: 'NGOÀI', let: 'ĐÁNH LẠI', left: 'BÊN TRÁI', right: 'BÊN PHẢI' };
-  var CALLS = [['fault', '⬅ Lỗi'], ['ok', 'Hợp lệ ➡'], ['out', '⬇ Ngoài'], ['let', 'Đánh lại ⬆']];
-  var SIDES = [['left', '⬅ Trái'], ['right', 'Phải ➡']];
+  var CALLS = [['fault', '← Lỗi'], ['ok', 'Hợp lệ →'], ['out', '↓ Ngoài'], ['let', 'Đánh lại ↑']];
+  var SIDES = [['left', '← Trái'], ['right', 'Phải →']];
   function buttons(list) {
     return '<div class="g-choices">' + list.map(function (c) { return '<button type="button" class="g-btn ' + c[0] + '" data-call="' + c[0] + '">' + tr(c[1]) + '</button>'; }).join('') + '</div>';
   }
@@ -376,10 +381,11 @@
     var fault = inPlay && q.type === 'scene', call = inPlay && q.type === 'line', side = inPlay && q.type === 'side';
     var sceneSay = null;                                     /* anything said in an acted moment */
     var marks = [], shuttleAt = null;                        /* whose names to show, and where the shuttle is */
+    var blamed = mode === 'reveal' && q.type !== 'side' ? P.blame(q, S.stage, SCENES[q.scene]) : [];
     var wear = function (who, o) {                           /* this goose is that person */
       o.lady = S.cast[who].f; o.id = who + 1;
       if (o.look === undefined) o.look = shuttleAt;
-      marks.push({ who: who, at: [o.x, 1.92 + (o.hop || 0), o.z] });
+      marks.push({ who: who, at: [o.x, 1.92 + (o.hop || 0), o.z], blame: blamed.indexOf(who) >= 0 });
       return o;
     };
     cheer = Math.max(0, cheer - dt); shake = Math.max(0, shake - dt); punch = Math.max(0, punch - dt * 2.2);
@@ -617,6 +623,13 @@
     if (words) speech.textContent = tr(words.text);
     name(speech, words ? words.at : null);
     names(marks, shuttleAt, words);
+    /* whoever caused it stands in a red ring */
+    marks.forEach(function (m) {
+      if (!m.blame) return;
+      var r = 0.78 + (calm ? 0 : Math.sin(clock * 6) * 0.04);
+      R.draw('disc', G.M(m.at[0], 0.013, m.at[2], r, 1, r), G.colors.red, { flat: 1, alpha: 0.45 });
+      R.draw('ring', G.M(m.at[0], 0.022, m.at[2], r, r, 0.08, 0, Math.PI / 2), G.colors.red, { flat: 1 });
+    });
 
     var k2 = calm ? 1 : 1 - Math.exp(-dt * 4);
     cam.p = mix(cam.p, want.p, k2); cam.t = mix(cam.t, want.t, k2);
@@ -664,7 +677,8 @@
   }
 
   /* ---- input: swipe anywhere, buttons or arrow keys ---- */
-  var x0 = 0, y0 = 0, dx = 0, dy = 0, swiping = false;
+  /* a swipe may start on a call button; once the finger has travelled, that button is not tapped as well */
+  var x0 = 0, y0 = 0, dx = 0, dy = 0, swiping = false, dragged = false, SLOP = 12;
   function swiped() {
     var across = Math.abs(dx) >= Math.abs(dy);
     if (S.q.type === 'side') return across && dx ? (dx > 0 ? 'right' : 'left') : null;
@@ -680,10 +694,17 @@
   }
   document.addEventListener('pointerdown', function (e) {
     A.wake();
-    if (S.mode !== 'ask' || e.target.closest('button')) return;
+    dragged = false;
+    var b = e.target.closest('button');
+    if (S.mode !== 'ask' || (b && !b.hasAttribute('data-call'))) return;
     swiping = true; x0 = e.clientX; y0 = e.clientY; dx = 0; dy = 0; card.classList.remove('back');
   });
-  document.addEventListener('pointermove', function (e) { if (swiping && S.mode === 'ask') { dx = e.clientX - x0; dy = e.clientY - y0; paint(); } });
+  document.addEventListener('pointermove', function (e) {
+    if (!swiping || S.mode !== 'ask') return;
+    dx = e.clientX - x0; dy = e.clientY - y0;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) > SLOP) dragged = true;
+    paint();
+  });
   function up(cancelled) {
     if (!swiping) return;
     swiping = false;
@@ -696,6 +717,7 @@
     var b = e.target.closest('button');
     if (!b) return;
     A.wake();
+    if (dragged && e.detail && b.hasAttribute('data-call')) return;        /* the end of a swipe, not a tap */
     if (b.hasAttribute('data-lang')) { language(b.getAttribute('data-lang')); return; }
     if (b === mute) { muted = !muted; write('bc_play_mute', muted ? '1' : '0'); A.mute(muted); muteIcon(); return; }
     if (b === tuneBtn) {

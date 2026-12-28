@@ -2,12 +2,12 @@
    Vietnamese is what a new player sees. People's names and the leaderboard's nicknames are names, so they stay. */
 (function (root) {
   var EN = {
-    'Cầu Khó Đỡ': 'Cầu Khó Đỡ',
+    'Cầu Khó Đỡ': 'Tough Call', 'VM Badminton | Cầu Khó Đỡ': 'VM Badminton | Tough Call',
     /* the start, and the buttons round the screen */
     'Bạn làm trọng tài. Gọi đúng là ghi điểm!': 'You\'re the umpire. Right calls score!',
     'Chơi': 'Play', '🏅 Bảng xếp hạng': '🏅 Leaderboard', 'Xem lại': 'Replay', 'Âm thanh': 'Sound', 'Nhạc': 'Music', '1,15 m': '1.15 m',
     /* the calls */
-    '⬅ Lỗi': '⬅ Fault', 'Hợp lệ ➡': 'Legal ➡', '⬇ Ngoài': '⬇ Out', 'Đánh lại ⬆': 'Let ⬆', '⬅ Trái': '⬅ Left', 'Phải ➡': 'Right ➡',
+    '← Lỗi': '← Fault', 'Hợp lệ →': 'Legal →', '↓ Ngoài': '↓ Out', 'Đánh lại ↑': 'Let ↑', '← Trái': '← Left', 'Phải →': 'Right →',
     'LỖI': 'FAULT', 'HỢP LỆ': 'LEGAL', 'NGOÀI': 'OUT', 'ĐÁNH LẠI': 'LET', 'BÊN TRÁI': 'LEFT', 'BÊN PHẢI': 'RIGHT',
     'NẾU NGỖNG CÓ': 'IF THE GOOSE HAS', 'ĐIỂM': 'POINTS', 'Đứng giao bên nào?': 'Serve from which side?',
     '👀 Xem kỹ…': '👀 Watch closely…', 'Trọng tài gọi gì?': 'Your call, umpire?',
@@ -29,7 +29,7 @@
     '🏅 Tuần {n}': '🏅 Week {n}', 'Lên bảng': 'Join', '▶ Chơi': '▶ Play', '← Về': '← Back', '📡 Chưa mở được bảng': '📡 Board didn\'t open', 'Thử lại ↻': 'Try again ↻',
     'Tên của bạn': 'Your name', 'Cả lớp sẽ thấy tên và điểm': 'The class will see your name and score', '🎲 Tên khác': '🎲 Another', 'Lên bảng ➜': 'Join ➜',
     'Đã chép! Dán vào Zalo': 'Copied! Paste it in Zalo', 'Không chép được': 'Couldn\'t copy',
-    '🏸 Cầu Khó Đỡ · Tuần {week} (trận {tries})': '🏸 Cầu Khó Đỡ · Week {week} (match {tries})', 'Thắng Ngỗng {score}': 'Beat the Goose {score}', 'Thua Ngỗng {score}': 'Lost to the Goose {score}',
+    '🏸 Cầu Khó Đỡ · Tuần {week} (trận {tries})': '🏸 Tough Call · Week {week} (match {tries})', 'Thắng Ngỗng {score}': 'Beat the Goose {score}', 'Thua Ngỗng {score}': 'Lost to the Goose {score}',
     'Đỡ nổi không?': 'Can you beat that?',
     'Máy này không vẽ được 3D. Thử trình duyệt khác nhé.': 'This device can\'t draw 3D. Try another browser.',
     /* why each acted moment is called as it is */

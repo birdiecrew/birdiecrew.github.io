@@ -195,6 +195,12 @@
   };
   /* the call on the card is right, and so is "fault" for a shuttle that lands out: the Laws count it as one (13.3.1) */
   P.right = function (card, call) { return call === card.call || (card.call === 'out' && call === 'fault'); };
+  /* who on court caused it, as places in the cast, to be shown once the call is made: for a fault the goose that did it
+     (`scene.blame` where it takes a pair), for "out" the goose that hit it there, and for anything else nobody */
+  P.blame = function (card, stage, scene) {
+    if (card.type === 'line') return card.call === 'out' ? [stage.segs[stage.segs.length - 1].by[1]] : [];
+    return card.type === 'scene' && card.call === 'fault' ? scene.blame || [0] : [];
+  };
   /* who the point goes to: a right call is yours, a wrong one the goose's. A right "replay" scores for nobody, as on court,
      and your own serve never costs a point (a wrong service court is put right, Law 12.2). */
   P.point = function (card, right) {
