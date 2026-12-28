@@ -18,7 +18,7 @@
     'BỐC LỬA! 🔥': 'ON FIRE! 🔥', 'LIỀN {n}!': '{n} IN A ROW!', 'ĐẬP!': 'SMASH!', 'BỐP!': 'WHACK!', 'HAY!': 'NICE!', 'QUÁC!': 'HONK!',
     'Á đau!': 'Ouch!', 'Ối!': 'Oof!', 'Lông tui!': 'My feathers!', 'Ăn gian!': 'Cheater!',
     'Gà quá!': 'Rookie!', 'Dễ mà!': 'Too easy!', 'Trả lông đây!': 'Feathers back!', 'Hehe!': 'Hehe!',
-    'QUÁÁÁC!!!': 'HOOONK!!!', 'Ơ, rụng rồi!': 'Oh, it fell apart!', 'Ơ, cầu ai?': 'Hey, whose shuttle?',
+    'QUÁÁÁC!!!': 'HOOONK!!!', '⏳…': '⏳…', '📣 Đập đi!!!': '📣 Smash it!!!', 'Chiếp!': 'Cheep!', 'Ơ, cúp điện!': 'Hey, power cut!', 'HLV': 'Coach', 'Ơ, rụng rồi!': 'Oh, it fell apart!', 'Ơ, cầu ai?': 'Hey, whose shuttle?',
     'Ngỗng Tập Sự': 'Rookie Goose', 'Ngỗng Kính Đen': 'Cool Goose', 'Ngỗng Vương': 'Goose King', 'Ngỗng Trùm Cuối': 'Final Boss Goose',
     /* the end, the leaderboard and sharing */
     'Thắng Ngỗng!': 'You beat the Goose!', 'Ngỗng thắng': 'The Goose wins', '{n} điểm': '{n} points',
@@ -47,6 +47,13 @@
     'Giơ vợt không chạm, không cản: được': 'Racket up, not in their way: legal',
     'Giơ tay là chưa sẵn sàng: đánh lại': 'Hand up means not ready: a let', 'Giữa pha, cầu đậu trên lưới: đánh lại': 'Stuck on the net mid-rally: a let',
     'Cầu rời đế giữa pha: đánh lại': 'Shuttle breaks mid-rally: a let', 'Cầu sân bên làm phân tâm: đánh lại': 'A stray shuttle distracts: a let',
+    'Rút vợt ra sau rồi chần chừ là lỗi': 'Stalling with the racket back is a fault', 'Nhử khi giao cầu là lỗi': 'Faking on a serve is a fault',
+    'Chỉ người nhận mới được đỡ giao cầu': 'Only the receiver may return the serve', 'Giao cầu qua lưới rồi kẹt lại là lỗi': 'A serve trapped in the net is a fault',
+    'Trúng vợt mà không bay sang sân kia là lỗi': 'Off your racket but not forward: a fault', 'Chạm cột lưới cũng là lỗi': 'Touching the net post is a fault too',
+    'Qua lưới rồi kẹt giữa pha: đánh lại': 'Trapped in the net mid-rally: a let', 'HLV làm đối thủ phân tâm: đánh lại': 'A coach distracts them: a let',
+    'Vịt con chạy vào sân: đánh lại': 'A duckling on court: a let', 'Cúp điện giữa pha: đánh lại': 'The lights go out: a let',
+    'Cầu chạm sàn rồi mới chạm lưới: không lỗi': 'Net touched after it landed: fine', 'Qua dưới lưới mà không cản ai: được': 'Under the net, bothering nobody: legal',
+    'Chạm mép lưới rơi qua vẫn tính': 'Clips the tape and drops over: it counts', 'Đã vung vợt đỡ thì là đã sẵn sàng': 'Swing at it and you were ready',
     /* and each line call, and the serving side */
     'Chạm vạch là trong': 'On the line is in', 'Giao cầu ngắn': 'Short serve', 'Giao đôi: sân ngắn hơn': 'Doubles serve: a shorter court', 'Quá vạch cuối': 'Past the back line',
     'Ngoài biên dọc': 'Outside the side line', 'Đánh đơn: không tính hành lang': 'Singles: the alley is out', 'Giao cầu phải chéo sân': 'A serve goes diagonally',

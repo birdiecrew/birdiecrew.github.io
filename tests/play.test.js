@@ -39,15 +39,16 @@ test('a shuttle is either on the middle of a line or clearly to one side of it',
 });
 const V = require('../assets/play-scenes.js');
 const deal = (seed, n, only) => { const g = P.game(P.random(seed)); return Array.from({ length: n }, () => g.next(only)); };
-test('every ten cards: three line calls, three faults, two replays, a fair shot and a serve; never the same sort twice running', () => {
+test('every ten cards: one line call, four faults, two replays, two fair shots and a serve; never the same sort twice running', () => {
   for (let s = 0; s < 100; s++) {
     const cards = deal(s, 81), first = cards.shift();
     assert.strictEqual(first.type, 'line', 'the first card is a line call');
     const sort = (c) => c.type === 'scene' ? c.call : c.type;
-    for (let i = 0; i < 80; i += 10) assert.strictEqual(cards.slice(i, i + 10).map(sort).sort().join(), 'fault,fault,fault,let,let,line,line,line,ok,side');
+    for (let i = 0; i < 80; i += 10) assert.strictEqual(cards.slice(i, i + 10).map(sort).sort().join(), 'fault,fault,fault,fault,let,let,line,ok,ok,side');
     cards.reduce((prev, c) => { assert.notStrictEqual(sort(c), prev); return sort(c); }, sort(first));
     for (const c of cards) assert(c.type === 'side' || (P.CALLS.includes(c.call) && c.why), JSON.stringify(c));
     for (const c of cards) if (c.type === 'line') assert.strictEqual(c.call, c.court.in ? 'ok' : 'out');
+    for (const c of cards) if (c.type === 'line') assert(!/Clear$/.test(c.court.kind), 'no shuttle in the middle of the court is asked about');
   }
 });
 test('the serve question asks about any score a server can have, even or odd', () => {
@@ -64,6 +65,24 @@ test('the same seed repeats a match; no moment repeats until all of its sort are
   }
   assert.deepStrictEqual(deal(1, 3, 'ceiling').map((c) => c.scene), ['ceiling', 'ceiling', 'ceiling']);
 });
+test('a new match starts with moments the phone has not shown, and afterwards with those shown longest ago', () => {
+  const match = (seed, seen) => { const g = P.game(P.random(seed), seen); return Array.from({ length: 26 }, () => g.next()).filter((c) => c.type === 'scene'); };
+  for (let s = 0; s < 100; s++) {
+    const seen = [], first = match(s, seen).map((c) => c.scene);
+    assert.deepStrictEqual(seen.slice().sort(), [...new Set(first)].sort(), 'what was shown is remembered');
+    const before = seen.slice(), second = match(s + 500, seen);
+    for (const call of ['fault', 'ok', 'let']) {
+      const unseen = P.SCENES.filter((u) => u.call === call && !before.includes(u.id)).length;
+      const early = second.filter((c) => c.call === call).slice(0, unseen);
+      assert(early.every((c) => !before.includes(c.scene)), 'seed ' + s + ': a ' + call + ' came back while another was still unseen');
+    }
+    assert.strictEqual(new Set(seen).size, seen.length, 'each is listed once');
+  }
+  /* all seen: the next is one of those seen longest ago, and an id that no longer exists does no harm */
+  const lets = P.SCENES.filter((u) => u.call === 'let').map((u) => u.id), seen = ['gone'].concat(lets);
+  const next = P.game(P.random(1), seen).next('let').scene;
+  assert(lets.slice(0, Math.ceil(lets.length / 4)).includes(next) && seen[seen.length - 1] === next, next);
+});
 test('every acted moment names its law, explains itself in one short line, and has an animation to match', () => {
   assert.deepStrictEqual(P.SCENES.map((u) => u.id).sort(), Object.keys(V.SCENES).sort());
   for (const u of P.SCENES) {
@@ -79,7 +98,7 @@ test('every acted moment names its law, explains itself in one short line, and h
 });
 test('a shuttle never stops in the air, unless that is the call: carried on the strings or caught on the net', () => {
   for (const u of P.SCENES) {
-    const sc = V.SCENES[u.id], stops = ['sling', 'serveCaught', 'netStuck'].includes(u.id);
+    const sc = V.SCENES[u.id], stops = ['sling', 'serveCaught', 'netStuck', 'serveTrapped', 'netTrapped'].includes(u.id);
     let still = 0, worst = 0;
     for (let t = u.serve ? sc.hits[0] || sc.keys[1].t : 0; t < (sc.breaks || sc.wait + 0.3); t += 0.05) {   /* before a serve it is in hand */
       const a = V.sceneAt(sc, t).s, b = V.sceneAt(sc, t + 0.05).s;
@@ -130,7 +149,7 @@ test('every shot that crosses the net goes over it, in line calls and acted mome
     const found = crossings(path, lead + (sc.breaks || sc.loop || V.LOOP), 1 / 120);
     if (u.id === 'underNet') assert(found.pop() < 0.7, 'the faulted shot goes under the net');
     for (const y of found) {
-      if (['netCord', 'serveCaught', 'netStuck'].includes(u.id) && y < 1.65) assert(y > 1.52, u.id + ' touches the top of the net');
+      if (['netCord', 'serveCaught', 'netStuck', 'netRoll'].includes(u.id) && y < 1.65) assert(y > 1.52, u.id + ' touches the top of the net');
       else assert(y > 1.65, u.id + ' through the net at ' + y.toFixed(2));
     }
   }
@@ -150,7 +169,11 @@ test('no goose has a foot on a line, except the one faulted for it; a server and
     if (sc.walk) assert(sc.walk.every(([, z]) => !onLine(sc.x, z, 1)), u.id + ' walking');
     if (sc.mate) assert(!onLine(sc.mate.x, sc.mate.z, 1), u.id + ' partner');
     if (sc.other) assert(!onLine(sc.other.x, sc.other.z, -1), u.id + ' across the net');
-    if (u.serve) {
+    if (sc.coach) assert(Math.abs(sc.coach.x) > P.WIDTH / 2 + 0.31, u.id + ' the coach stands off the court');
+    if (u.serve && sc.theyServe) {                       /* the other side serves, to the partner of the goose judged */
+      assert(sc.other.z > P.SHORT && sc.mate.z < -P.SHORT && sc.other.x * sc.mate.x < 0, u.id + ' server and receiver stand diagonally');
+      assert(V.sceneAt(sc, 0).s[2] > 0 && V.sceneAt(sc, sc.off).s[2] < 0 && sc.z > -P.SHORT, u.id + ' the serve is taken in front, by the partner');
+    } else if (u.serve) {
       assert(sc.z < -P.SHORT && sc.x !== 0, u.id + ' serves from a service court');
       if (sc.other) assert(sc.other.z > P.SHORT && sc.other.x * sc.x < 0, u.id + ' receiver stands diagonally');
     }
@@ -158,7 +181,7 @@ test('no goose has a foot on a line, except the one faulted for it; a server and
   /* the receiver drawn where a serve places none: in the diagonal service court, on no line, clear of the landing */
   const [rx, rz] = V.RECEIVER;
   assert(!onLine(rx, rz, -1) && rz > P.SHORT && rx < P.WIDTH / 2 - P.ALLEY);
-  for (const u of P.SCENES.filter((x) => x.serve)) {
+  for (const u of P.SCENES.filter((x) => x.serve && !V.SCENES[x.id].theyServe)) {
     const sc = V.SCENES[u.id], down = V.sceneAt(sc, V.LOOP).s;
     assert(sc.x < 0 && Math.hypot(down[0] - rx, down[2] - rz) > 0.7, u.id + ' the shuttle misses the receiver');
   }
@@ -235,7 +258,7 @@ test('a shuttle is never partly under the floor, and both pieces of a broken one
       }
     }
   } finally { global.window = saved; }
-  for (const u of P.SCENES.filter((x) => !['serveCaught', 'netStuck', 'broken'].includes(x.id))) {
+  for (const u of P.SCENES.filter((x) => !['serveCaught', 'netStuck', 'broken', 'serveTrapped', 'netTrapped'].includes(x.id))) {
     const sc = V.SCENES[u.id];
     assert(V.sceneAt(sc, V.LOOP).s[1] < 0.1, u.id + ' ends with the shuttle on the floor');
   }
@@ -254,7 +277,7 @@ test('an arm never jumps from one pose to another between two frames', () => {
   }
 });
 test('a serve that gets over the net comes down in the diagonal service court, clear of its lines', () => {
-  for (const u of P.SCENES.filter((x) => x.serve && x.id !== 'serveMiss' && x.id !== 'serveCaught')) {
+  for (const u of P.SCENES.filter((x) => x.serve && !['serveMiss', 'serveCaught', 'serveTrapped'].includes(x.id) && !V.SCENES[x.id].theyServe)) {
     const sc = V.SCENES[u.id], down = V.sceneAt(sc, sc.keys[sc.keys.length - 1].t).s;
     assert(down[1] < 0.1, u.id + ' lands');
     assert(down[0] * sc.x < 0 && Math.abs(down[0]) > 0.15 && Math.abs(down[0]) < P.WIDTH / 2 - P.ALLEY - 0.15, u.id + ' diagonally across');
