@@ -258,6 +258,12 @@ test('the match: first to 15, two clear from 14-all, and 21 ends it', () => {
   assert.strictEqual(P.winner(21, 20), 'you');
   assert.strictEqual(P.winner(20, 21), 'goose');
 });
+test('a shuttle that lands out may be called "out" or "fault"; nothing else has two right calls', () => {
+  const calls = ['fault', 'ok', 'out', 'let'];
+  assert.deepStrictEqual(calls.filter((c) => P.right({ call: 'out' }, c)), ['fault', 'out']);
+  for (const want of ['fault', 'ok', 'let']) assert.deepStrictEqual(calls.filter((c) => P.right({ call: want }, c)), [want]);
+  assert(!P.right({ call: 'left' }, 'right') && P.right({ call: 'left' }, 'left'));
+});
 test('a right call is your point and a wrong one the goose\'s; a replay or your own serve can cost nobody', () => {
   assert.strictEqual(P.point({ type: 'scene', call: 'fault' }, true), 'you');
   assert.strictEqual(P.point({ type: 'line', call: 'out' }, false), 'goose');
@@ -295,6 +301,32 @@ test('a line call is played out so it can be read without words: one or two a si
       assert(!onLine(st.start[0], st.start[1], -1), 'server on a line');
     }
   }
+});
+test('every text of the game has its English, and Vietnamese is what a new player sees', () => {
+  const L = require('../assets/play-lang.js'), has = (s) => Object.prototype.hasOwnProperty.call(L.EN, s);
+  const vietnamese = /(?![×÷])[À-ỹĐđ]/;                 /* × and ÷ sit among the accented letters */
+  assert.strictEqual(L.now, 'vi');
+  assert.strictEqual(L.t('Chơi'), 'Chơi');
+  const shown = P.SCENES.map((u) => u.why).concat(P.LEVELS, Object.values(V.SCENES).filter((s) => s.say).map((s) => s.say[2]));
+  for (let s = 0; s <= 20; s++) shown.push(P.sideCard(s).why);
+  for (const c of all) shown.push(P.why(c));
+  /* every Vietnamese text written in the game's own code */
+  const code = fs.readFileSync(path.join(__dirname, '../assets/play.js'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/ .*$/gm, '');
+  for (const [, text] of code.matchAll(/'((?:[^'\\\n]|\\.)*)'/g)) if (vietnamese.test(text)) shown.push(text);
+  for (const s of shown) assert(has(s), 'no English for: ' + s);
+  for (const [vi, en] of Object.entries(L.EN)) {
+    assert(!vietnamese.test(en.replace(/Cầu Khó Đỡ/g, '')), 'still Vietnamese: ' + en);
+    assert.deepStrictEqual((en.match(/\{\w+\}/g) || []).sort(), (vi.match(/\{\w+\}/g) || []).sort(), vi);
+  }
+  try {
+    L.set('en');
+    assert.strictEqual(L.t('{n} điểm', { n: 7 }), '7 points');
+    assert(/Week 52 \(match 2\)\nBeat the Goose 15–9 · 2450 points\nCan you beat that\? https/.test(P.brag({ you: 15, goose: 9, score: 2450, week: 52, tries: 2 }, L.t)));
+  } finally { L.set('vi'); }
+  assert(/<html lang="vi">/.test(fs.readFileSync(path.join(__dirname, '../play/index.html'), 'utf8')));
+  /* the translator has a name of its own: a `t` for time once hid it, and the game stopped mid-rally */
+  assert.strictEqual((code.match(/\btr\b\s*=(?!=)/g) || []).length, 1, 'something else is called tr');
+  assert(!/(?<![\w.])t\(['\[]/.test(code), 'call the translator tr');
 });
 test('the board week runs Monday to Sunday in Vietnam', () => {
   const week = (iso) => P.week(new Date(iso)).seed;

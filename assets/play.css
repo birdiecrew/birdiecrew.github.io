@@ -14,6 +14,9 @@ body { overflow: hidden; background: #171c33; font-family: Arial, Roboto, sans-s
 .g-mute { position: absolute; top: calc(50px + env(safe-area-inset-top)); left: 10px; width: 40px; height: 40px; border: 0; border-radius: 50%; background: rgba(0, 0, 0, .35); font-size: 1.1rem; }
 .g-tune { top: calc(96px + env(safe-area-inset-top)); }
 .g-tune.off { opacity: .4; filter: grayscale(1); }
+.g-lang { position: absolute; top: calc(142px + env(safe-area-inset-top)); left: 10px; display: flex; padding: 3px; border-radius: 20px; background: rgba(0, 0, 0, .35); }
+.g-lang button { min-width: 34px; height: 34px; padding: 0 4px; border: 0; border-radius: 17px; background: none; color: #fff; font: 700 .8rem Arial, Roboto, sans-serif; }
+.g-lang button[aria-pressed="true"] { background: #ffc21f; color: #1d1d22; }
 .g-say { position: absolute; transform: translate(-50%, -100%); background: #fff; color: #1d1d22; border: 3px solid #1d1d22; border-radius: 16px; padding: 4px 12px; font-weight: 700; font-size: 1rem; white-space: nowrap; pointer-events: none; }
 .g-say::after { content: ''; position: absolute; left: 50%; bottom: -10px; margin-left: -7px; border: 7px solid transparent; border-top-color: #1d1d22; border-bottom: 0; }
 .g-say[hidden] { display: none; }
