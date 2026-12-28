@@ -47,11 +47,7 @@
   function ease(k) { k = Math.max(0, Math.min(1, k)); return k * k * (3 - 2 * k); }
   function spotOf(c) { return [c.x - P.WIDTH / 2, 0.075, c.y]; }
   /* a flight from a to b, k from 0 to 1, arcing `high` metres */
-  function flight(a, b, k, high) {
-    var u = 1 - Math.pow(1 - Math.max(0, Math.min(1, k)), 1.5), p = mix(a, b, u);
-    p[1] += 4 * high * u * (1 - u);
-    return p;
-  }
+  var flight = P.flight;
 
   /* ---- the screen on top of the 3d court ---- */
   var REPLAY = '<button type="button" class="g-replay" data-act="replay">↻</button>';
@@ -463,6 +459,7 @@
         if (sc.jolt && t > sc.jolt[0] && t < sc.jolt[1]) { o2.hop = Math.abs(Math.sin((t - sc.jolt[0]) * 8)) * 0.5; o2.flap = Math.abs(Math.sin(clock * 20)); o2.honk = true; }
         G.goose(R, tex, wear(2, held === 2 ? pinch(o2) : o2));
       }
+      else if (q.serve) G.goose(R, tex, wear(2, { x: V.RECEIVER[0], z: V.RECEIVER[1], away: true, rival: true, t: clock + 0.7 }));
       /* doubles: the other pair has two */
       if (lead && sc.mate) G.goose(R, tex, wear(3, { x: -1.2, z: 2.6, away: true, rival: true, t: clock + 1.9 }));
       if (sc.stray && t > sc.stray[0]) {
