@@ -1,7 +1,7 @@
 /* Cầu Khó Đỡ: one match against a goose, first to 15, with you as the umpire. Every question is something
    that happens on court, and you make the call. Only scores, a nickname and the sound switches are remembered. */
 (function () {
-  var P = window.PLAY, G = window.PLAY3D, A = window.PLAYSOUND, sfx = A.sfx, B = window.PLAYBOARD, app = document.getElementById('app'), canvas = document.getElementById('scene');
+  var P = window.PLAY, G = window.PLAY3D, A = window.PLAYSOUND, sfx = A.sfx, B = window.PLAYBOARD, L = window.PLAYLANG, tr = window.PLAYLANG.t, app = document.getElementById('app'), canvas = document.getElementById('scene');
   var V = window.PLAYSCENES, SCENES = V.SCENES, LOOP = V.LOOP, sceneAt = V.sceneAt;
   var params = new URLSearchParams(location.search);
   var seed = Number(params.get('seed')) || 0;            /* ?seed=5 repeats a match */
@@ -9,6 +9,7 @@
   if (['line', 'side', 'fault', 'let', 'ok'].indexOf(only) < 0 && !SCENES[only]) only = null;
   var calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var R = G && G.init(canvas), tex = R && G.scenery(R);
+  var redraw = null;                                      /* paints the card on screen again, after the language changes */
 
   function read(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function write(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* ignore */ } }
@@ -17,6 +18,7 @@
   /* ---- sound ---- */
   var muted = read('bc_play_mute') === '1', noMusic = read('bc_play_nomusic') === '1';
   A.setup(muted, noMusic);
+  L.set(read('bc_play_lang'));                            /* Vietnamese unless English was chosen */
   /* the leaderboard's week: its number, and this phone's best and number of matches in it */
   var week = P.week(new Date()), kept = null;        /* kept: for a phone that will not let the page store anything */
   function weekly() {
@@ -52,12 +54,13 @@
   }
 
   /* ---- the screen on top of the 3d court ---- */
-  var REPLAY = '<button type="button" class="g-replay" data-act="replay" aria-label="Xem lại">↻</button>';
-  app.innerHTML = '<div class="g-shade" aria-hidden="true"></div><div class="g-top" id="top" hidden></div><div class="g-toast" id="toast" aria-live="polite"></div><div class="g-tag" id="tag" hidden>1,15 m</div>' +
+  var REPLAY = '<button type="button" class="g-replay" data-act="replay">↻</button>';
+  app.innerHTML = '<div class="g-shade" aria-hidden="true"></div><div class="g-top" id="top" hidden></div><div class="g-toast" id="toast" aria-live="polite"></div><div class="g-tag" id="tag" hidden></div>' +
     '<div class="g-loupe" id="loupe" hidden>' + REPLAY + '</div>' +
     '<div class="g-name" hidden></div><div class="g-name" hidden></div><div class="g-name" hidden></div><div class="g-name" hidden></div>' +
     '<div class="g-say" id="say" hidden></div><div class="g-flash" id="flash" aria-hidden="true"></div><div class="g-float" id="float" aria-hidden="true"></div>' +
-    '<div class="g-card" id="card"></div><button class="g-mute" id="mute" type="button" aria-label="Âm thanh"></button><button class="g-mute g-tune" id="tune" type="button" aria-label="Nhạc">🎵</button>';
+    '<div class="g-card" id="card"></div><button class="g-mute" id="mute" type="button"></button><button class="g-mute g-tune" id="tune" type="button">🎵</button>' +
+    '<div class="g-lang" role="group" aria-label="Language"><button type="button" data-lang="en" lang="en">EN</button><button type="button" data-lang="vi" lang="vi">VN</button></div>';
   var $ = function (id) { return document.getElementById(id); };
   var card = $('card'), top_ = $('top'), toast = $('toast'), tag = $('tag'), mute = $('mute'), loupe = $('loupe');
   var tags = app.querySelectorAll('.g-name');
@@ -89,10 +92,24 @@
   }
   function muteIcon() { mute.textContent = muted ? '🔇' : '🔊'; tuneBtn.className = 'g-mute g-tune' + (muted || noMusic ? ' off' : ''); }
   muteIcon();
+  /* the words outside the card */
+  function labels() {
+    document.documentElement.lang = L.now;
+    mute.setAttribute('aria-label', tr('Âm thanh')); tuneBtn.setAttribute('aria-label', tr('Nhạc')); tag.textContent = tr('1,15 m');
+    loupe.firstChild.setAttribute('aria-label', tr('Xem lại'));
+    Array.prototype.forEach.call(app.querySelectorAll('[data-lang]'), function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-lang') === L.now)); });
+  }
+  labels();
+  function language(lang) {
+    write('bc_play_lang', L.set(lang));
+    labels();
+    if (S.mode === 'ask' || S.mode === 'reveal') hud();
+    if (redraw) redraw();
+  }
   function say(text, kind) { toast.textContent = text; toast.className = 'g-toast'; void toast.offsetWidth; toast.className = 'g-toast show ' + (kind || ''); }
 
   function hud() {
-    top_.innerHTML = '<div class="g-match" aria-label="Trọng tài ' + S.you + ', Ngỗng ' + S.goose + '"><span>TRỌNG TÀI</span><b>' + S.you + '</b><i>–</i><b>' + S.goose + '</b><span>NGỖNG</span></div>' +
+    top_.innerHTML = '<div class="g-match" aria-label="' + tr('Trọng tài {you}, Ngỗng {goose}', S) + '"><span>' + tr('TRỌNG TÀI') + '</span><b>' + S.you + '</b><i>–</i><b>' + S.goose + '</b><span>' + tr('NGỖNG') + '</span></div>' +
       '<div class="g-score">' + S.score + (S.streak >= 4 ? '<small>x' + P.multiplier(S.streak) + ' 🔥' + S.streak + '</small>' : S.streak > 1 ? '<small>🔥' + S.streak + '</small>' : '') + '</div>';
   }
 
@@ -101,39 +118,45 @@
   var CALLS = [['fault', '⬅ Lỗi'], ['ok', 'Hợp lệ ➡'], ['out', '⬇ Ngoài'], ['let', 'Đánh lại ⬆']];
   var SIDES = [['left', '⬅ Trái'], ['right', 'Phải ➡']];
   function buttons(list) {
-    return '<div class="g-choices">' + list.map(function (c) { return '<button type="button" class="g-btn ' + c[0] + '" data-call="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</div>';
+    return '<div class="g-choices">' + list.map(function (c) { return '<button type="button" class="g-btn ' + c[0] + '" data-call="' + c[0] + '">' + tr(c[1]) + '</button>'; }).join('') + '</div>';
   }
   function showCard() {
     var q = S.q;
+    redraw = function () { var waiting = card.classList.contains('waiting'); showCard(); if (waiting) card.classList.add('waiting'); };
     card.className = 'g-card ask';
     card.style.transform = '';
     card.innerHTML = '<div class="g-time"><i id="bar"></i></div>' +
       (q.type === 'scene' ? REPLAY : '') +
-      (q.type === 'side' ? '<div class="g-board"><span>NẾU NGỖNG CÓ</span><b>' + q.score + '</b><span>ĐIỂM</span></div><div class="g-q">Đứng giao bên nào?</div>' + buttons(SIDES)
-        : '<div class="g-q"><span class="w-see">👀 Xem kỹ…</span><span class="w-call">Trọng tài gọi gì?</span></div>' + buttons(CALLS)) +
+      (q.type === 'side' ? '<div class="g-board"><span>' + tr('NẾU NGỖNG CÓ') + '</span><b>' + q.score + '</b><span>' + tr('ĐIỂM') + '</span></div><div class="g-q">' + tr('Đứng giao bên nào?') + '</div>' + buttons(SIDES)
+        : '<div class="g-q"><span class="w-see">' + tr('👀 Xem kỹ…') + '</span><span class="w-call">' + tr('Trọng tài gọi gì?') + '</span></div>' + buttons(CALLS)) +
       '<div class="g-stamp" id="stamp"></div>';
+    if (q.type === 'scene') card.children[1].setAttribute('aria-label', tr('Xem lại'));
   }
   function showVerdict(right, timedOut) {
-    var q = S.q;
+    var q = S.q, call = { call: tr(NAMES[q.call]) };
+    if (right && S.said !== q.call) call.call += ' = ' + tr(NAMES[S.said]);      /* "out" called as a fault */
+    redraw = function () { showVerdict(right, timedOut); };
     card.className = 'g-card ' + (right ? 'ok' : 'miss');
     card.style.transform = '';
-    card.innerHTML = (q.type === 'scene' ? REPLAY : '') + '<div class="g-verdict" role="status"><em>' + (right ? 'Chuẩn! ' + NAMES[q.call] : (timedOut ? '⏱ Hết giờ!' : 'Trật rồi!') + ' Đó là ' + NAMES[q.call] + '.') + '</em>' +
-      '<b>' + q.why + '</b></div>' +
-      (right ? '' : '<div class="g-choices"><button type="button" class="g-btn go" data-act="next">Tiếp ➜</button></div>');
+    card.innerHTML = (q.type === 'scene' ? REPLAY : '') + '<div class="g-verdict" role="status"><em>' + (right ? tr('Chuẩn! {call}', call) : timedOut ? tr('⏱ Hết giờ! Đó là {call}.', call) : tr('Trật rồi! Đó là {call}.', call)) + '</em>' +
+      '<b>' + tr(q.why) + '</b></div>' +
+      (right ? '' : '<div class="g-choices"><button type="button" class="g-btn go" data-act="next">' + tr('Tiếp ➜') + '</button></div>');
+    if (q.type === 'scene') card.firstChild.setAttribute('aria-label', tr('Xem lại'));
   }
 
   function intro() {
     S = { mode: 'intro' };
+    redraw = intro;
     view++;
     tune();
     top_.hidden = true;
     card.className = 'g-card intro';
-    card.innerHTML = '<h1>Cầu Khó Đỡ</h1>' +
-      '<p class="g-how">Bạn làm trọng tài. Gọi đúng là ghi điểm!</p>' +
-      '<div class="g-keys">' + CALLS.map(function (c) { return '<span class="' + c[0] + '">' + c[1] + '</span>'; }).join('') + '</div>' +
+    card.innerHTML = '<h1>' + tr('Cầu Khó Đỡ') + '</h1>' +
+      '<p class="g-how">' + tr('Bạn làm trọng tài. Gọi đúng là ghi điểm!') + '</p>' +
+      '<div class="g-keys">' + CALLS.map(function (c) { return '<span class="' + c[0] + '">' + tr(c[1]) + '</span>'; }).join('') + '</div>' +
       (best() ? '<p class="g-best">🏆 ' + best() + '</p>' : '') +
-      '<div class="g-choices"><button type="button" class="g-btn go gold" data-act="start">Chơi</button></div>' +
-      (B.url ? '<button type="button" class="g-link" data-act="board">🏅 Bảng xếp hạng</button>' : '');
+      '<div class="g-choices"><button type="button" class="g-btn go gold" data-act="start">' + tr('Chơi') + '</button></div>' +
+      (B.url ? '<button type="button" class="g-link" data-act="board">' + tr('🏅 Bảng xếp hạng') + '</button>' : '');
   }
   function start() {
     view++;
@@ -172,14 +195,14 @@
     if (S.mode !== 'ask' || (!timedOut && clock - S.t0 < S.wait)) return;
     var q = S.q;
     if (!timedOut && (q.type === 'side') !== (call === 'left' || call === 'right')) return;
-    var right = !timedOut && call === q.call, left = 1 - (clock - S.t0 - S.wait) / S.total, point = P.point(q, right), was = S.score;
-    S.mode = 'reveal'; S.at = clock; S.answered = right; S.showoff = false;
+    var right = !timedOut && P.right(q, call), left = 1 - (clock - S.t0 - S.wait) / S.total, point = P.point(q, right), was = S.score;
+    S.mode = 'reveal'; S.at = clock; S.answered = right; S.said = call; S.showoff = false;
     if (q.type === 'side') { server.tx = q.call === 'right' ? 1.3 : -1.3; server.tz = 3.2; }
     if (point) S[point]++;
     S.over = P.winner(S.you, S.goose);
     var news = '';
-    if (point && !S.rested && Math.max(S.you, S.goose) === 8) { S.rested = true; news = '🥤 Nghỉ giữa ván'; }
-    if (point && !S.over && S.you === S.goose && S.you >= 14) news = S.you === 20 ? '20 đều! Quả quyết định' : S.you + ' đều! Cách 2 mới thắng';
+    if (point && !S.rested && Math.max(S.you, S.goose) === 8) { S.rested = true; news = tr('🥤 Nghỉ giữa ván'); }
+    if (point && !S.over && S.you === S.goose && S.you >= 14) news = S.you === 20 ? tr('20 đều! Quả quyết định') : tr('{n} đều! Cách 2 mới thắng', { n: S.you });
     if (right) {
       S.streak++; S.hits++; S.score += P.points(S.streak, left);
       cheer = 1.6; shake = calm ? 0 : 0.5; punch = calm ? 0 : 1;
@@ -188,16 +211,16 @@
       if (P.level(S.hits) > S.level) {
         /* a new goose: a new look and a new hall */
         S.level = P.level(S.hits); sfx.level(); confetti();
-        say(P.LEVELS[S.level - 1] + '!', 'mad');
+        say(tr(P.LEVELS[S.level - 1]) + '!', 'mad');
         /* it stays up and shows off instead of falling over */
         if (q.type !== 'scene') { S.showoff = true; goose.fallAt = -9; plucked = true; }
       } else if (news) { say(news, 'mad'); }
-      else if (S.streak === 4) { say('BỐC LỬA! 🔥', 'mad'); confetti(); }
-      else say(S.streak > 2 ? 'LIỀN ' + S.streak + '!' : ['ĐẬP!', 'BỐP!', 'HAY!'][S.hits % 3], 'good');
+      else if (S.streak === 4) { say(tr('BỐC LỬA! 🔥'), 'mad'); confetti(); }
+      else say(S.streak > 2 ? tr('LIỀN {n}!', { n: S.streak }) : tr(['ĐẬP!', 'BỐP!', 'HAY!'][S.hits % 3]), 'good');
       if (navigator.vibrate) navigator.vibrate(20);
     } else {
       S.streak = 0; goose.winAt = clock; sfx.land(); sfx.honk();
-      say(news || 'QUÁC!', news ? 'mad' : 'bad');
+      say(news || tr('QUÁC!'), news ? 'mad' : 'bad');
       if (navigator.vibrate) navigator.vibrate([40, 60, 40]);
     }
     var said = right ? OUCH : TEASE;
@@ -227,8 +250,7 @@
     if (weekRecord || w.hits === undefined) { w.best = score; w.hits = hits; }
     kept = w;
     write('bc_rally_week', JSON.stringify(w));
-    var note = record ? '<b>🎉 Kỷ lục mới</b>' : weekRecord ? '<b>🎉 Nhất tuần của bạn</b>' : '🏆 tuần này: ' + w.best;
-    S = { mode: 'over', brag: P.brag({ you: you, goose: them, score: score, week: week.week, tries: w.tries }) };
+    S = { mode: 'over', brag: { you: you, goose: them, score: score, week: week.week, tries: w.tries } };
     A.mode(null);
     if (won) sfx.record(); else sfx.over();
     var round = S;
@@ -236,15 +258,20 @@
     bubble = null;
     top_.hidden = true;
     goose.tx = 0; goose.tz = -1.6; if (!won) goose.winAt = clock; else goose.winAt = -9;
+    var end = function () {
+    var note = record ? '<b>' + tr('🎉 Kỷ lục mới') + '</b>' : weekRecord ? '<b>' + tr('🎉 Nhất tuần của bạn') + '</b>' : tr('🏆 tuần này: {n}', { n: w.best });
     card.className = 'g-card intro';
-    card.innerHTML = '<div class="g-pic">' + (won ? '👑' : '🤣') + '</div><h1>' + (won ? 'Thắng Ngỗng!' : 'Ngỗng thắng') + '</h1>' +
-      '<div class="g-final">' + you + ' – ' + them + '</div><p>' + score + ' điểm</p><p>' + note + '</p>' +
+    card.innerHTML = '<div class="g-pic">' + (won ? '👑' : '🤣') + '</div><h1>' + (won ? tr('Thắng Ngỗng!') : tr('Ngỗng thắng')) + '</h1>' +
+      '<div class="g-final">' + you + ' – ' + them + '</div><p>' + tr('{n} điểm', { n: score }) + '</p><p>' + note + '</p>' +
       (B.url && me_.name ? '<p id="rank" role="status">⏳</p>' : '') +
-      '<div class="g-choices"><button type="button" class="g-btn go gold' + (B.url ? ' half' : '') + '" data-act="brag">📣 Khoe điểm</button>' +
-      (B.url ? '<button type="button" class="g-btn go half" data-act="' + (me_.name ? 'board' : 'nick') + '">🏅 ' + (me_.name ? 'Bảng' : 'Lên bảng') + '</button>' : '') +
-      '<button type="button" class="g-btn go" data-act="start">Chơi lại ↻</button></div>';
+      '<div class="g-choices"><button type="button" class="g-btn go gold' + (B.url ? ' half' : '') + '" data-act="brag">' + tr('📣 Khoe điểm') + '</button>' +
+      (B.url ? '<button type="button" class="g-btn go half" data-act="' + (me_.name ? 'board' : 'nick') + '">' + (me_.name ? tr('🏅 Bảng') : tr('🏅 Lên bảng')) + '</button>' : '') +
+      '<button type="button" class="g-btn go" data-act="start">' + tr('Chơi lại ↻') + '</button></div>';
     view++;
     if (B.url && me_.name) sendRank();
+    };
+    redraw = end;
+    end();
     if (won) confetti();
   }
   /* ---- the class leaderboard ---- */
@@ -258,39 +285,44 @@
   }
   function sendRank() {
     var at = view, el = $('rank');
-    sync().then(function (d) { if (view === at) el.textContent = d.me ? '🏅 Hạng ' + d.me.rank + '/' + d.total + (matches(d.me) ? ' · ' + matches(d.me) : '') : ''; },
-      function () { if (view === at) el.textContent = '📡 Chưa gửi được điểm'; });
+    sync().then(function (d) { if (view === at) el.textContent = d.me ? tr('🏅 Hạng {rank}/{total}', { rank: d.me.rank, total: d.total }) + (matches(d.me) ? ' · ' + matches(d.me) : '') : ''; },
+      function () { if (view === at) el.textContent = tr('📡 Chưa gửi được điểm'); });
   }
   function esc(text) { return String(text).replace(/[&<>"]/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
   /* how many matches are behind a row, so a match that did not beat the best still shows it arrived */
-  function matches(r) { return Number(r.tries) > 0 ? Number(r.tries) + ' trận' : ''; }
+  function matches(r) { return Number(r.tries) > 0 ? tr('{n} trận', { n: Number(r.tries) }) : ''; }
   function line(rank, r, mine) {
     return '<li' + (mine ? ' class="mine"' : '') + '><i>' + (['🥇', '🥈', '🥉'][rank - 1] || rank) + '</i><span>' + esc(r.name) + '</span><small>' + matches(r) + '</small><b>' + Number(r.score) + '</b></li>';
   }
   function table(d) {
-    if (!d.rows.length) return '<p>Chưa có ai. Mở màn đi!</p>';
+    if (!d.rows.length) return '<p>' + tr('Chưa có ai. Mở màn đi!') + '</p>';
     var out = d.rows.slice(0, 10).map(function (r, i) { return line(i + 1, r, r.me); });
     if (d.me && d.me.rank > 10) out.push(line(d.me.rank, d.me, true));
-    return '<p class="g-note">Điểm cao nhất tuần của mỗi người</p><ol class="g-list">' + out.join('') + '</ol>';
+    return '<p class="g-note">' + tr('Điểm cao nhất tuần của mỗi người') + '</p><ol class="g-list">' + out.join('') + '</ol>';
   }
   function board() {
     var at = ++view;
+    redraw = board;
     card.className = 'g-card intro';
-    card.innerHTML = '<h1>🏅 Tuần ' + week.week + '</h1><div id="board" role="status"><p>⏳</p></div>' +
-      '<div class="g-choices">' + (!me_.name && weekly().tries ? '<button type="button" class="g-btn go" data-act="nick">Lên bảng</button>' : '') +
-      '<button type="button" class="g-btn go gold half" data-act="start">▶ Chơi</button><button type="button" class="g-btn go half" data-act="home">← Về</button></div>';
+    card.innerHTML = '<h1>' + tr('🏅 Tuần {n}', { n: week.week }) + '</h1><div id="board" role="status"><p>⏳</p></div>' +
+      '<div class="g-choices">' + (!me_.name && weekly().tries ? '<button type="button" class="g-btn go" data-act="nick">' + tr('Lên bảng') + '</button>' : '') +
+      '<button type="button" class="g-btn go gold half" data-act="start">' + tr('▶ Chơi') + '</button><button type="button" class="g-btn go half" data-act="home">' + tr('← Về') + '</button></div>';
     var el = $('board');
     sync().then(function (d) { if (view === at) el.innerHTML = table(d); },
-      function () { if (view === at) el.innerHTML = '<p>📡 Chưa mở được bảng</p><button type="button" class="g-link" data-act="board">Thử lại ↻</button>'; });
+      function () { if (view === at) el.innerHTML = '<p>' + tr('📡 Chưa mở được bảng') + '</p><button type="button" class="g-link" data-act="board">' + tr('Thử lại ↻') + '</button>'; });
   }
   /* joining is asked once: nothing is sent before the player taps to join */
   function nickname() {
     view++;
     offer = B.nick(Math.random);
+    redraw = nickCard;
+    nickCard();
+  }
+  function nickCard() {
     card.className = 'g-card intro';
-    card.innerHTML = '<h1>Tên của bạn</h1><div class="g-nick" id="nick">' + esc(offer) + '</div><p>Cả lớp sẽ thấy tên và điểm</p>' +
-      '<div class="g-choices"><button type="button" class="g-btn go gold" data-act="reroll">🎲 Tên khác</button>' +
-      '<button type="button" class="g-btn go" data-act="join">Lên bảng ➜</button></div>';
+    card.innerHTML = '<h1>' + tr('Tên của bạn') + '</h1><div class="g-nick" id="nick">' + esc(offer) + '</div><p>' + tr('Cả lớp sẽ thấy tên và điểm') + '</p>' +
+      '<div class="g-choices"><button type="button" class="g-btn go gold" data-act="reroll">' + tr('🎲 Tên khác') + '</button>' +
+      '<button type="button" class="g-btn go" data-act="join">' + tr('Lên bảng ➜') + '</button></div>';
   }
   function join() {
     me_.name = offer; me_.id = me_.id || B.newId();
@@ -301,7 +333,7 @@
   /* to the class chat: the phone's share sheet, or else the clipboard */
   function share(text) {
     if (navigator.share) { navigator.share({ text: text }).catch(function () { /* closed without sending */ }); return; }
-    var done = function () { say('Đã chép! Dán vào Zalo', 'mad'); }, no = function () { say('Không chép được', 'bad'); };
+    var done = function () { say(tr('Đã chép! Dán vào Zalo'), 'mad'); }, no = function () { say(tr('Không chép được'), 'bad'); };
     if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, no); else no();
   }
 
@@ -582,7 +614,7 @@
     var posing = S.showoff && mode === 'reveal';
     var talking = bubble && clock >= bubble.from && clock < bubble.until && inPlay && !posing;
     var words = talking ? { text: bubble.text, at: [call ? S.stage.far[0][0] : g.x, level() >= 3 ? 2.2 : 2.05, call ? S.stage.far[0][1] : g.z] } : posing ? null : sceneSay;
-    if (words) speech.textContent = words.text;
+    if (words) speech.textContent = tr(words.text);
     name(speech, words ? words.at : null);
     names(marks, shuttleAt, words);
 
@@ -642,7 +674,7 @@
     card.style.transform = 'translate(' + dx + 'px, ' + dy * 0.5 + 'px) rotate(' + dx / 34 + 'deg)';
     var stamp = $('stamp'), way = swiped();
     if (!stamp) return;
-    stamp.textContent = way ? NAMES[way] : '';
+    stamp.textContent = way ? tr(NAMES[way]) : '';
     stamp.className = 'g-stamp ' + (way || '');
     stamp.style.opacity = way ? Math.max(0, Math.min(1, Math.max(Math.abs(dx), Math.abs(dy)) / 70)) : 0;
   }
@@ -664,6 +696,7 @@
     var b = e.target.closest('button');
     if (!b) return;
     A.wake();
+    if (b.hasAttribute('data-lang')) { language(b.getAttribute('data-lang')); return; }
     if (b === mute) { muted = !muted; write('bc_play_mute', muted ? '1' : '0'); A.mute(muted); muteIcon(); return; }
     if (b === tuneBtn) {
       /* with all sound off, the note button brings both back */
@@ -674,7 +707,7 @@
     var act = b.getAttribute('data-act');
     if (act === 'replay') { if (clock - S.t0 >= S.wait) { S.replayAt = clock; S.heard = 0; } return; }
     if (b.hasAttribute('data-call')) answer(b.getAttribute('data-call'));
-    else if (act === 'start') start(); else if (act === 'brag') share(S.brag); else if (act === 'next') next();
+    else if (act === 'start') start(); else if (act === 'brag') share(P.brag(S.brag, tr)); else if (act === 'next') next();
     else if (act === 'board') { if (S.mode === 'intro') week = P.week(new Date()); board(); }
     else if (act === 'home') intro(); else if (act === 'nick') nickname(); else if (act === 'join') join();
     else if (act === 'reroll') { offer = B.nick(Math.random); $('nick').textContent = offer; }
@@ -690,7 +723,8 @@
 
   if (!R) {
     card.className = 'g-card intro';
-    card.innerHTML = '<h1>Cầu Khó Đỡ</h1><p>Máy này không vẽ được 3D. Thử trình duyệt khác nhé.</p>';
+    redraw = function () { card.innerHTML = '<h1>' + tr('Cầu Khó Đỡ') + '</h1><p>' + tr('Máy này không vẽ được 3D. Thử trình duyệt khác nhé.') + '</p>'; };
+    redraw();
     mute.hidden = true;
     return;
   }

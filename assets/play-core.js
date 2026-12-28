@@ -193,6 +193,8 @@
     if (lead >= 21 || (lead >= 15 && gap >= 2)) return you > goose ? 'you' : 'goose';
     return null;
   };
+  /* the call on the card is right, and so is "fault" for a shuttle that lands out: the Laws count it as one (13.3.1) */
+  P.right = function (card, call) { return call === card.call || (card.call === 'out' && call === 'fault'); };
   /* who the point goes to: a right call is yours, a wrong one the goose's. A right "replay" scores for nobody, as on court,
      and your own serve never costs a point (a wrong service court is put right, Law 12.2). */
   P.point = function (card, right) {
@@ -280,9 +282,13 @@
     return { year: year, week: week, seed: year * 100 + week };
   };
   /* what a player sends to the class chat */
-  P.brag = function (o) {
-    return '🏸 Cầu Khó Đỡ · Tuần ' + o.week + ' (trận ' + o.tries + ')\n' +
-      (o.you > o.goose ? 'Thắng Ngỗng ' : 'Thua Ngỗng ') + o.you + '–' + o.goose + ' · ' + o.score + ' điểm\nĐỡ nổi không? https://birdiecrew.github.io/play/';
+  P.brag = function (o, say) {
+    /* `say` turns a text into the player's language; without it, Vietnamese */
+    var t = say || function (s, with_) { return s.replace(/\{(\w+)\}/g, function (all, k) { return with_[k]; }); };
+    var score = { score: o.you + '–' + o.goose };
+    return t('🏸 Cầu Khó Đỡ · Tuần {week} (trận {tries})', o) + '\n' +
+      (o.you > o.goose ? t('Thắng Ngỗng {score}', score) : t('Thua Ngỗng {score}', score)) + ' · ' + t('{n} điểm', { n: o.score }) + '\n' +
+      t('Đỡ nổi không?', {}) + ' https://birdiecrew.github.io/play/';
   };
 
   root.PLAY = P;
