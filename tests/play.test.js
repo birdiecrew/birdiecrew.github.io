@@ -91,6 +91,18 @@ test('a shuttle never stops in the air, unless that is the call: carried on the 
   /* caught on the net is a replay only after the serve has been returned: the opening rally shows that, and it goes on */
   assert(V.SCENES.netStuck.hits.length >= 2);
 });
+test('a racket held up at the net is legal when nothing meets it: each racket stays on its own side and the shuttle passes clear', () => {
+  const sc = V.SCENES.netGuard, far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  for (let t = 0.6; t <= sc.wait + 0.5; t += 1 / 60) {
+    const up = V.sceneAt(sc, t), foe = V.foeAt(sc, V.LEAD + t, V.LEAD);
+    assert(up.r[2] < -0.1, 'the raised racket stays on its side at ' + t.toFixed(2));
+    if (t >= sc.off) {
+      assert(foe.r[2] > 0.1, 'the stroke ends on its own side at ' + t.toFixed(2));
+      assert(far(foe.r, up.r) > 0.5, 'the rackets are apart at ' + t.toFixed(2));
+      assert(far(up.s, up.r) > 0.25, 'the shuttle misses the racket at ' + t.toFixed(2) + ': ' + far(up.s, up.r).toFixed(2));
+    }
+  }
+});
 /* the court's painted lines, and how far a goose's feet reach (G.goose): 0.31 to each side, 0.29 ahead, 0.05 behind */
 const LINES = [-3.05, -2.59, 2.55, 3.01].map((x) => [x, x + P.LINE, -P.DEPTH, P.DEPTH]);
 for (const s of [-1, 1]) {

@@ -44,6 +44,7 @@
     'Đôi: không được chuyền cho nhau': 'Doubles: no passing to your partner', 'Giao cầu không được đạp vạch': 'No foot on a line when serving',
     'Cố ý hét làm phân tâm là lỗi': 'Shouting to distract is a fault', 'Múa may làm đối thủ phân tâm là lỗi': 'Waving to distract is a fault',
     'Chắn vợt sát lưới, cản cú đánh là lỗi': 'Blocking their shot at the net is a fault', 'Thò qua dưới lưới cản đối thủ là lỗi': 'Reaching under to obstruct is a fault',
+    'Giơ vợt không chạm, không cản: được': 'Racket up, not in their way: legal',
     'Giơ tay là chưa sẵn sàng: đánh lại': 'Hand up means not ready: a let', 'Giữa pha, cầu đậu trên lưới: đánh lại': 'Stuck on the net mid-rally: a let',
     'Cầu rời đế giữa pha: đánh lại': 'Shuttle breaks mid-rally: a let', 'Cầu sân bên bay vào: đánh lại': 'Shuttle from the next court: a let',
     /* and each line call, and the serving side */
