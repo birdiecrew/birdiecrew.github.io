@@ -264,6 +264,19 @@ test('a shuttle that lands out may be called "out" or "fault"; nothing else has 
   for (const want of ['fault', 'ok', 'let']) assert.deepStrictEqual(calls.filter((c) => P.right({ call: want }, c)), [want]);
   assert(!P.right({ call: 'left' }, 'right') && P.right({ call: 'left' }, 'left'));
 });
+test('once the call is made, whoever caused it is marked: the faulting goose, or the one that hit it out', () => {
+  for (const c of all) {
+    const st = P.stage(c, P.random(7)), last = st.segs[st.segs.length - 1];
+    assert.strictEqual(last.by[0], 'far');
+    assert.deepStrictEqual(P.blame({ type: 'line', call: c.in ? 'ok' : 'out' }, st), c.in ? [] : [last.by[1]]);
+  }
+  for (const u of P.SCENES) {
+    const who = P.blame({ type: 'scene', call: u.call }, null, V.SCENES[u.id]);
+    assert.deepStrictEqual(who, u.call !== 'fault' ? [] : u.id === 'partnerPass' ? [0, 1] : [0], u.id);
+    if (who.includes(1)) assert(V.SCENES[u.id].mate, u.id + ': there is no partner on court');
+  }
+  assert.deepStrictEqual(P.blame(P.sideCard(3)), []);
+});
 test('a right call is your point and a wrong one the goose\'s; a replay or your own serve can cost nobody', () => {
   assert.strictEqual(P.point({ type: 'scene', call: 'fault' }, true), 'you');
   assert.strictEqual(P.point({ type: 'line', call: 'out' }, false), 'goose');
@@ -315,13 +328,14 @@ test('every text of the game has its English, and Vietnamese is what a new playe
   for (const [, text] of code.matchAll(/'((?:[^'\\\n]|\\.)*)'/g)) if (vietnamese.test(text)) shown.push(text);
   for (const s of shown) assert(has(s), 'no English for: ' + s);
   for (const [vi, en] of Object.entries(L.EN)) {
-    assert(!vietnamese.test(en.replace(/Cầu Khó Đỡ/g, '')), 'still Vietnamese: ' + en);
+    assert(!vietnamese.test(en), 'still Vietnamese: ' + en);
     assert.deepStrictEqual((en.match(/\{\w+\}/g) || []).sort(), (vi.match(/\{\w+\}/g) || []).sort(), vi);
   }
   try {
     L.set('en');
     assert.strictEqual(L.t('{n} điểm', { n: 7 }), '7 points');
-    assert(/Week 52 \(match 2\)\nBeat the Goose 15–9 · 2450 points\nCan you beat that\? https/.test(P.brag({ you: 15, goose: 9, score: 2450, week: 52, tries: 2 }, L.t)));
+    assert.strictEqual(L.t('Cầu Khó Đỡ'), 'Tough Call');
+    assert(/Tough Call · Week 52 \(match 2\)\nBeat the Goose 15–9 · 2450 points\nCan you beat that\? https/.test(P.brag({ you: 15, goose: 9, score: 2450, week: 52, tries: 2 }, L.t)));
   } finally { L.set('vi'); }
   assert(/<html lang="vi">/.test(fs.readFileSync(path.join(__dirname, '../play/index.html'), 'utf8')));
   /* the translator has a name of its own: a `t` for time once hid it, and the game stopped mid-rally */
