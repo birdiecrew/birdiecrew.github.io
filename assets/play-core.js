@@ -39,6 +39,9 @@
   P.KINDS_IN = ['serveClear', 'serveLine', 'rallyClear', 'rallyLine', 'rallyNet', 'rallyAlley'];
   P.KINDS_OUT = ['serveShort', 'serveLong', 'serveWide', 'serveBox', 'rallyWide', 'rallyLong'];
 
+  /* the line calls a match deals: a shuttle in the middle of the court asks nothing, so those two are left out */
+  P.DEALT = P.KINDS_IN.concat(P.KINDS_OUT).filter(function (k) { return !/Clear$/.test(k); });
+
   P.card = function (kind, rnd) {
     var between = function (lo, hi) { return lo + rnd() * (hi - lo); };
     var coin = function () { return rnd() < 0.5; };
@@ -125,7 +128,21 @@
     U('netStuck', 'let', '14.2.3', 'Giữa pha, cầu đậu trên lưới: đánh lại'),
     U('broken', 'let', '14.2.4', 'Cầu rời đế giữa pha: đánh lại'),
     /* never by itself: only if it obstructs or distracts (Instructions 5.9.1.2), so the goose is seen to notice it */
-    U('stray', 'let', '14.2.7', 'Cầu sân bên làm phân tâm: đánh lại')
+    U('stray', 'let', '14.2.7', 'Cầu sân bên làm phân tâm: đánh lại'),
+    U('serveDelay', 'fault', '9.1.2', 'Rút vợt ra sau rồi chần chừ là lỗi', true),
+    U('serveFeint', 'fault', '9.1.7', 'Nhử khi giao cầu là lỗi', true),
+    U('partnerReturn', 'fault', '13.2.3', 'Chỉ người nhận mới được đỡ giao cầu', true),
+    U('serveTrapped', 'fault', '13.2.2', 'Giao cầu qua lưới rồi kẹt lại là lỗi', true),
+    U('backHit', 'fault', '13.3.9', 'Trúng vợt mà không bay sang sân kia là lỗi'),
+    U('postTouch', 'fault', '13.4.1', 'Chạm cột lưới cũng là lỗi'),
+    U('netTrapped', 'let', '14.2.3', 'Qua lưới rồi kẹt giữa pha: đánh lại'),
+    U('coach', 'let', '14.2.5', 'HLV làm đối thủ phân tâm: đánh lại'),
+    U('intruder', 'let', '14.2.7', 'Vịt con chạy vào sân: đánh lại'),
+    U('lightsOut', 'let', '14.2.7', 'Cúp điện giữa pha: đánh lại'),
+    U('netAfter', 'ok', '13.4.1', 'Cầu chạm sàn rồi mới chạm lưới: không lỗi'),
+    U('underFree', 'ok', '13.4.3', 'Qua dưới lưới mà không cản ai: được'),
+    U('netRoll', 'ok', '13.3.2', 'Chạm mép lưới rơi qua vẫn tính'),
+    U('swingReady', 'ok', '9.4', 'Đã vung vợt đỡ thì là đã sẵn sàng', true)
   ];
 
   /* which box to serve from: even score on the right, odd on the left */
@@ -149,17 +166,20 @@
     return pair().concat(pair());
   };
 
-  /* an endless deck. Every ten cards hold three line calls, three faults, two replays, one fair shot and one serve question;
-     no acted moment repeats until all of its sort have been seen. The serve question asks about a score of its own, not the match score. */
-  P.game = function (rnd) {
+  /* an endless deck. Every ten cards hold one line call, four faults, two replays, two fair shots and one serve question.
+     `seen` lists the acted moments already shown, the longest ago first. The page keeps it between matches: a moment never
+     seen comes first, and once all of a sort have been seen, one of those seen longest ago. The serve question asks about a
+     score of its own, not the match score. */
+  P.game = function (rnd, seen) {
     var bags = {}, queue = ['line'], last = '';
+    seen = seen || [];
     function draw(name, source) {
       if (!bags[name] || !bags[name].length) bags[name] = shuffle(source.slice(), rnd);
       return bags[name].pop();
     }
     function refill() {
-      var ten = ['line', 'line', 'line', 'fault', 'fault', 'fault', 'let', 'let', 'ok', 'side'];
-      for (var tries = 0; tries < 60; tries++) {
+      var ten = ['line', 'fault', 'fault', 'fault', 'fault', 'let', 'let', 'ok', 'ok', 'side'];
+      for (var tries = 0; tries < 500; tries++) {
         shuffle(ten, rnd);
         var prev = last, fine = ten.every(function (t) { var ok = t !== prev; prev = t; return ok; });
         if (fine) break;
@@ -167,7 +187,12 @@
       queue = ten.slice();
     }
     function acted(call) {
-      var u = draw(call, P.SCENES.filter(function (x) { return x.call === call; }));
+      var all = P.SCENES.filter(function (x) { return x.call === call; });
+      var pool = all.filter(function (x) { return seen.indexOf(x.id) < 0; });
+      if (!pool.length) pool = all.slice().sort(function (a, b) { return seen.indexOf(a.id) - seen.indexOf(b.id); }).slice(0, Math.ceil(all.length / 4));
+      var u = pool[Math.floor(rnd() * pool.length)], at = seen.indexOf(u.id);
+      if (at >= 0) seen.splice(at, 1);
+      seen.push(u.id);
       return { type: 'scene', scene: u.id, serve: u.serve, call: u.call, why: u.why };
     }
     return {
@@ -178,7 +203,7 @@
         last = type;
         if (type === 'side') return P.sideCard(Math.floor(rnd() * 21));                 /* any score a server can have */
         if (type === 'line') {
-          var kind = draw('kinds', P.KINDS_IN.concat(P.KINDS_OUT)), c = P.card(kind, rnd);
+          var kind = draw('kinds', P.DEALT), c = P.card(kind, rnd);
           return { type: 'line', court: c, call: c.in ? 'ok' : 'out', why: P.why(c) };
         }
         var named = P.SCENES.filter(function (x) { return x.id === type; })[0];          /* ?only=ceiling, for looking at one */

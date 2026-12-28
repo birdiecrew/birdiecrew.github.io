@@ -514,6 +514,18 @@
     }
   };
 
+  /* a duckling on the court, walking towards +x (the same bird as in the stand) */
+  G.chick = function (R, x, z, t, walking) {
+    var step = walking ? Math.sin(t * 16) : 0, y = 0.3 + Math.abs(step) * 0.05;
+    G.shadow(R, x, z, 0.24, 0.3);
+    R.draw('sphere', M(x, y, z, 0.24, 0.23, 0.2), C.yellow, { ink: 0.014 });
+    R.draw('sphere', M(x + 0.08, y + 0.3, z, 0.16, 0.16, 0.16), C.yellow, { ink: 0.014 });
+    R.draw('cone', M(x + 0.27, y + 0.28, z, 0.055, 0.12, 0.055, Math.PI / 2, Math.PI / 2), C.dorange);
+    [-1, 1].forEach(function (s) {
+      R.draw('sphere', M(x + 0.19, y + 0.35, z + s * 0.09, 0.026, 0.028, 0.026), C.black);
+      R.draw('sphere', M(x + s * step * 0.08, 0.035, z + s * 0.09, 0.09, 0.02, 0.055), C.orange);
+    });
+  };
   G.shadow = function (R, x, z, r, a) { R.draw('disc', M(x, 0.008, z, r, 1, r), [0, 0, 0], { flat: 1, alpha: a || 0.28 }); };
 
   function racket(R, tex, hand, head, facing) {

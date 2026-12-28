@@ -14,6 +14,9 @@
   function read(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function write(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* ignore */ } }
   function best() { return Number(read('bc_rally_best')) || 0; }
+  /* the acted moments this phone has shown, so that the next match starts with ones it has not */
+  var shown = [];
+  try { shown = [].concat(JSON.parse(read('bc_play_seen')) || []); } catch (e) { shown = []; }
 
   /* ---- sound ---- */
   var muted = read('bc_play_mute') === '1', noMusic = read('bc_play_nomusic') === '1';
@@ -51,7 +54,7 @@
 
   /* ---- the screen on top of the 3d court ---- */
   var REPLAY = '<button type="button" class="g-replay" data-act="replay">↻</button>';
-  app.innerHTML = '<div class="g-shade" aria-hidden="true"></div><div class="g-top" id="top" hidden></div><div class="g-toast" id="toast" aria-live="polite"></div><div class="g-tag" id="tag" hidden></div>' +
+  app.innerHTML = '<div class="g-shade" aria-hidden="true"></div><div class="g-dark" id="dark" aria-hidden="true"></div><div class="g-top" id="top" hidden></div><div class="g-toast" id="toast" aria-live="polite"></div><div class="g-tag" id="tag" hidden></div>' +
     '<div class="g-loupe" id="loupe" hidden>' + REPLAY + '</div>' +
     '<div class="g-name" hidden></div><div class="g-name" hidden></div><div class="g-name" hidden></div><div class="g-name" hidden></div>' +
     '<div class="g-say" id="say" hidden></div><div class="g-flash" id="flash" aria-hidden="true"></div><div class="g-float" id="float" aria-hidden="true"></div>' +
@@ -60,7 +63,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var card = $('card'), top_ = $('top'), toast = $('toast'), tag = $('tag'), mute = $('mute'), loupe = $('loupe');
   var tags = app.querySelectorAll('.g-name');
-  var speech = $('say'), flash = $('flash'), float_ = $('float'), tuneBtn = $('tune');
+  var speech = $('say'), flash = $('flash'), float_ = $('float'), tuneBtn = $('tune'), dark = $('dark');
   /* start a CSS animation again from the beginning */
   function again(el, cls) { el.className = cls; void el.offsetWidth; el.className = cls + ' show'; }
   /* something floating over a spot on court, or nothing */
@@ -82,7 +85,7 @@
       placed.forEach(function (o) { if (Math.abs(p[0] - o[0]) < 80 && Math.abs(p[1] - o[1]) < 20) p[1] = o[1] - 20; });
       placed.push(p);
       el.hidden = p[0] > card.offsetLeft && p[1] > card.offsetTop;            /* never on top of the buttons */
-      el.textContent = S.cast[m.who].n;
+      el.textContent = m.name || S.cast[m.who].n;
       el.style.left = p[0] + 'px'; el.style.top = p[1] + 'px';
       /* anything being said right there goes above the red name, its own words or its partner's */
       if (m.blame && words && Math.abs(parseFloat(speech.style.left) - p[0]) < 70 && Math.abs(parseFloat(speech.style.top) - p[1]) < 30) speech.style.top = (p[1] - 30) + 'px';
@@ -163,13 +166,14 @@
     view++;
     week = P.week(new Date());                             /* a page left open over Sunday night moves on */
     var rnd = P.random(seed || (Date.now() % 2147483647));
-    S = { mode: 'ask', rnd: rnd, who: P.random((seed || Date.now() % 2147483647) + 1), game: P.game(rnd), you: 0, goose: 0, score: 0, streak: 0, hits: 0, turn: 0, level: 1 };
+    S = { mode: 'ask', rnd: rnd, who: P.random((seed || Date.now() % 2147483647) + 1), game: P.game(rnd, shown), you: 0, goose: 0, score: 0, streak: 0, hits: 0, turn: 0, level: 1 };
     top_.hidden = false;
     bits = []; trail = [];
     nextCard();
   }
   function nextCard() {
     var q = S.q = S.game.next(only), sc = q.type === 'scene' ? SCENES[q.scene] : null;
+    if (sc) write('bc_play_seen', JSON.stringify(shown));
     S.t0 = clock; S.answered = null; S.beeped = false;
     /* who the geese are this time; only a card with partners on court is doubles */
     S.cast = P.cast(q.type === 'line' ? q.court.doubles : !!(sc && sc.mate), S.who);
@@ -377,6 +381,7 @@
     var fault = inPlay && q.type === 'scene', call = inPlay && q.type === 'line', side = inPlay && q.type === 'side';
     var sceneSay = null;                                     /* anything said in an acted moment */
     var marks = [], shuttleAt = null;                        /* whose names to show, and where the shuttle is */
+    var lights = 0;                                          /* how dark the hall is, 0 to 1 */
     var blamed = mode === 'reveal' && q.type !== 'side' ? P.blame(q, S.stage, SCENES[q.scene]) : [];
     var wear = function (who, o) {                           /* this goose is that person */
       o.lady = S.cast[who].f; o.id = who + 1;
@@ -428,7 +433,7 @@
       /* a serve: the other wing holds the shuttle in front, cork down, and lets go as the strings arrive */
       var held = null, gone = 0, spotHeld = null;
       if (lead) { gone = T - V.TAP; spotHeld = V.leadAt(sc, V.TAP).s; held = V.iServe(sc) ? 0 : 2; }
-      else if (q.serve) { gone = t - V.release(sc); spotHeld = sceneAt(sc, 0).s; held = 0; }
+      else if (q.serve) { gone = t - V.release(sc); spotHeld = sceneAt(sc, 0).s; held = sc.theyServe ? 2 : 0; }
       var pinch = function (o) {
         if (gone < 0.3) { o.hold = spotHeld; o.holdS = 1.15; o.holdK = 1 - ease((gone + 0.05) / 0.3); }
         return o;
@@ -455,13 +460,28 @@
       if (lead || sc.other) {
         /* the goose across the net: it serves or returns, swings through the shuttle, or holds up a wing */
         var foe = V.foeAt(sc, T, lead), o2 = { x: foe.x, z: foe.z, head: foe.r, hand: foe.h, away: true, rival: true, t: clock + 0.7 };
-        if (sc.other && sc.other.wave) o2.wave = t < sc.other.wave[1] ? ease((t - sc.other.wave[0]) / 0.45) : 0;
+        if (sc.other && sc.other.wave) o2.wave = ease((t - sc.other.wave[0]) / 0.45) * (1 - ease((t - sc.other.wave[1]) / 0.35));
+        if (sc.coach && t > 1.2) o2.look = [sc.coach.x, 1.6, sc.coach.z];                /* turns to the noise */
+        if (sc.chick && t > 1.4) o2.look = [chickAt(sc.chick, t)[0], 0.5, sc.chick.from[1]];
         if (sc.jolt && t > sc.jolt[0] && t < sc.jolt[1]) { o2.hop = Math.abs(Math.sin((t - sc.jolt[0]) * 8)) * 0.5; o2.flap = Math.abs(Math.sin(clock * 20)); o2.honk = true; }
         G.goose(R, tex, wear(2, held === 2 ? pinch(o2) : o2));
       }
       else if (q.serve) G.goose(R, tex, wear(2, { x: V.RECEIVER[0], z: V.RECEIVER[1], away: true, rival: true, t: clock + 0.7 }));
       /* doubles: the other pair has two */
       if (lead && sc.mate) G.goose(R, tex, wear(3, { x: -1.2, z: 2.6, away: true, rival: true, t: clock + 1.9 }));
+      if (sc.theyServe && sc.mate) G.goose(R, tex, wear(3, { x: -1.1, z: 4.4, away: true, rival: true, t: clock + 1.9 }));
+      /* the service court the serve is meant for */
+      if (sc.court) R.draw('plane', G.M(-1.5, 0.007, -3.96, 2.96, 1, 3.9), G.colors.yellow, { flat: 1, alpha: 0.3 });
+      if (sc.coach) {
+        var yell = t > sc.say[0] && !calm ? Math.abs(Math.sin(clock * 9)) : 0, coachAt = { x: sc.coach.x, z: sc.coach.z, t: clock, id: 5, shades: true, honk: t > sc.say[0], flap: yell, hop: yell * 0.25 };
+        G.goose(R, tex, coachAt);
+        marks.push({ who: -1, name: tr('HLV'), at: [coachAt.x, 1.92 + coachAt.hop, coachAt.z], blame: false });
+      }
+      if (sc.chick && t > sc.chick.t[0]) {
+        var ck = chickAt(sc.chick, t);
+        G.chick(R, ck[0], ck[1], clock, t < sc.chick.t[1]);
+        if (sc.say && t > sc.say[0] && t < sc.say[1]) sceneSay = { text: sc.say[2], at: [ck[0], 0.95, ck[1]] };
+      }
       if (sc.stray && t > sc.stray[0]) {
         /* somebody else's shuttle, in from the next court */
         var sk = Math.min(1, (t - sc.stray[0]) / (sc.stray[1] - sc.stray[0])), from = [-5, 1.6, 0.3], to = [0.9, 0.09, 1.1];
@@ -469,7 +489,7 @@
         G.shuttle(R, sp0, sk < 1 ? [sp1[0] - sp0[0], sp1[1] - sp0[1], sp1[2] - sp0[2]] : [1, -0.1, 0.3], 1.6);
         R.draw('ring', G.M(sp0[0], 0.012, sp0[2], 0.24, 0.24, 0.02, 0, Math.PI / 2), G.colors.yellow, { flat: 1 });
       }
-      if (sc.say && t > sc.say[0] && t < sc.say[1]) sceneSay = { text: sc.say[2], at: [g.x, 2.1, g.z] };
+      if (sc.say && !sc.chick && t > sc.say[0] && t < sc.say[1]) sceneSay = { text: sc.say[2], at: sc.sayAt || [g.x, 2.1, g.z] };
       if (sc.line) R.draw('box', G.M(sc.x + 0.74, 2.15, 0, 0.015, 1.15, 0.015), [1, 1, 1], { flat: 1, alpha: 0.7 });     /* the net, carried up */
       if (sc.extra === 'ceiling') {
         /* the roof beams, low enough to be seen */
@@ -477,6 +497,10 @@
         [-1.2, 1.8].forEach(function (x) { R.draw('box', G.M(x, 3.7, -1.25, 0.14, 0.12, 3.2), G.colors.steel); });
       }
       if (sc.extra === 'netBody') burst([sc.x + 0.45, 0.8, 0], t - 1.5);
+      if (sc.extra === 'post') burst([3.09, 1.4, 0], t - 1.7);
+      if (sc.extra === 'netTap') burst([0.72, 1.48, 0], t - 2.6);
+      /* the lamps flicker once, then go */
+      if (sc.dark && t > sc.dark) lights = t < sc.dark + 0.12 ? 0.6 : t < sc.dark + 0.24 ? 0.15 : 0.82;
       if (sc.extra === 'footOnLine') {
         /* the short service line, lit, and a ring where the foot is on it */
         R.draw('plane', G.M(sc.x, 0.009, -P.SHORT, 2.2, 1, 0.07), G.colors.yellow, { flat: 1 });
@@ -620,6 +644,7 @@
     if (words) speech.textContent = tr(words.text);
     name(speech, words ? words.at : null);
     names(marks, shuttleAt, words);
+    dark.style.opacity = lights;
     /* whoever caused it stands in a red ring */
     marks.forEach(function (m) {
       if (!m.blame) return;
@@ -651,6 +676,11 @@
       if (left <= 0) answer(null, true);
       if (S.mode === 'ask' && clock - S.t0 >= S.wait) card.classList.remove('waiting');
     }
+  }
+  /* where a duckling has got to */
+  function chickAt(c, t) {
+    var k = Math.max(0, Math.min(1, (t - c.t[0]) / (c.t[1] - c.t[0])));
+    return [c.from[0] + (c.to[0] - c.from[0]) * k, c.from[1] + (c.to[1] - c.from[1]) * k];
   }
   /* a shuttle that has come apart: the cork flies on and drops, the feathers rock down and lie where they land */
   function broken(p, age) {
