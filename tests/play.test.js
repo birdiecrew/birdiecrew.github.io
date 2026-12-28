@@ -103,6 +103,38 @@ test('a racket held up at the net is legal when nothing meets it: each racket st
     }
   }
 });
+test('every shot that crosses the net goes over it, in line calls and acted moments, unless the net is the call', () => {
+  /* the height at which each crossing of the net happens */
+  const crossings = (path, end, step) => {
+    const found = [];
+    for (let t = step, last = path(0); t <= end; t += step) {
+      const s = path(t);
+      if ((last[2] < 0) !== (s[2] < 0)) found.push(last[1] + (s[1] - last[1]) * -last[2] / (s[2] - last[2]));
+      last = s;
+    }
+    return found;
+  };
+  const r = P.random(11);
+  for (const c of all) {
+    const st = P.stage(c, r);
+    for (const g of st.segs) {
+      const end = P.flight(g.from, g.to, 1, g.high);
+      assert(Math.hypot(end[0] - g.to[0], end[1] - g.to[1], end[2] - g.to[2]) < 1e-9, c.kind + ' still lands where it should');
+      if (g.from[2] * g.to[2] >= 0) continue;
+      for (const y of crossings((k) => P.flight(g.from, g.to, k, g.high), 1, 0.005)) assert(y > 1.65, c.kind + ' through the net at ' + y.toFixed(2));
+    }
+  }
+  for (const u of P.SCENES) {
+    const sc = V.SCENES[u.id], lead = u.serve ? 0 : V.LEAD;
+    const path = (T) => T < lead ? V.leadAt(sc, T).s : V.sceneAt(sc, T - lead).s;
+    const found = crossings(path, lead + (sc.breaks || sc.loop || V.LOOP), 1 / 120);
+    if (u.id === 'underNet') assert(found.pop() < 0.7, 'the faulted shot goes under the net');
+    for (const y of found) {
+      if (['netCord', 'serveCaught', 'netStuck'].includes(u.id) && y < 1.65) assert(y > 1.52, u.id + ' touches the top of the net');
+      else assert(y > 1.65, u.id + ' through the net at ' + y.toFixed(2));
+    }
+  }
+});
 /* the court's painted lines, and how far a goose's feet reach (G.goose): 0.31 to each side, 0.29 ahead, 0.05 behind */
 const LINES = [-3.05, -2.59, 2.55, 3.01].map((x) => [x, x + P.LINE, -P.DEPTH, P.DEPTH]);
 for (const s of [-1, 1]) {
@@ -122,6 +154,13 @@ test('no goose has a foot on a line, except the one faulted for it; a server and
       assert(sc.z < -P.SHORT && sc.x !== 0, u.id + ' serves from a service court');
       if (sc.other) assert(sc.other.z > P.SHORT && sc.other.x * sc.x < 0, u.id + ' receiver stands diagonally');
     }
+  }
+  /* the receiver drawn where a serve places none: in the diagonal service court, on no line, clear of the landing */
+  const [rx, rz] = V.RECEIVER;
+  assert(!onLine(rx, rz, -1) && rz > P.SHORT && rx < P.WIDTH / 2 - P.ALLEY);
+  for (const u of P.SCENES.filter((x) => x.serve)) {
+    const sc = V.SCENES[u.id], down = V.sceneAt(sc, V.LOOP).s;
+    assert(sc.x < 0 && Math.hypot(down[0] - rx, down[2] - rz) > 0.7, u.id + ' the shuttle misses the receiver');
   }
   const r = P.random(5);
   for (let i = 0; i < 40; i++) {

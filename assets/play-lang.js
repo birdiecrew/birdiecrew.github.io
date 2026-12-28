@@ -42,11 +42,11 @@
     'Cầu phải bay qua trên lưới': 'The shuttle must go over the net', 'Đập cầu chuẩn': 'A good smash', 'Cầu chưa chạm sàn thì còn cứu được': 'Not on the floor yet: still alive',
     'Bỏ nhỏ qua lưới là đúng': 'A net drop is fine', 'Cầu chạm trần nhà là lỗi': 'Hitting the ceiling is a fault', 'Người chạm lưới cũng là lỗi': 'Body touching the net is a fault',
     'Đôi: không được chuyền cho nhau': 'Doubles: no passing to your partner', 'Giao cầu không được đạp vạch': 'No foot on a line when serving',
-    'Cố ý hét làm phân tâm là lỗi': 'Shouting to distract is a fault', 'Múa may làm đối thủ phân tâm là lỗi': 'Waving to distract is a fault',
+    'Cố ý hét làm phân tâm là lỗi': 'Shouting to distract is a fault', 'Cố ý múa may làm phân tâm là lỗi': 'Waving to distract is a fault',
     'Chắn vợt sát lưới, cản cú đánh là lỗi': 'Blocking their shot at the net is a fault', 'Thò qua dưới lưới cản đối thủ là lỗi': 'Reaching under to obstruct is a fault',
     'Giơ vợt không chạm, không cản: được': 'Racket up, not in their way: legal',
     'Giơ tay là chưa sẵn sàng: đánh lại': 'Hand up means not ready: a let', 'Giữa pha, cầu đậu trên lưới: đánh lại': 'Stuck on the net mid-rally: a let',
-    'Cầu rời đế giữa pha: đánh lại': 'Shuttle breaks mid-rally: a let', 'Cầu sân bên bay vào: đánh lại': 'Shuttle from the next court: a let',
+    'Cầu rời đế giữa pha: đánh lại': 'Shuttle breaks mid-rally: a let', 'Cầu sân bên làm phân tâm: đánh lại': 'A stray shuttle distracts: a let',
     /* and each line call, and the serving side */
     'Chạm vạch là trong': 'On the line is in', 'Giao cầu ngắn': 'Short serve', 'Giao đôi: sân ngắn hơn': 'Doubles serve: a shorter court', 'Quá vạch cuối': 'Past the back line',
     'Ngoài biên dọc': 'Outside the side line', 'Đánh đơn: không tính hành lang': 'Singles: the alley is out', 'Giao cầu phải chéo sân': 'A serve goes diagonally',

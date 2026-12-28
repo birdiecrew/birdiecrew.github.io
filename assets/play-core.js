@@ -91,7 +91,7 @@
   /* ---- the umpire's calls. Every question in the game is something seen on court, answered with one of these ---- */
   P.CALLS = ['ok', 'fault', 'out', 'let'];
   /* acted moments (assets/play-scenes.js). `law` is the number in the BWF Laws of Badminton, so a call can be checked.
-     Only the latest Laws (adopted by the BWF 25 April 2026), as shown at worldbadminton.com/rules, read on 24 Dec 2026. */
+     Only the latest Laws (adopted by the BWF 25 April 2026), as shown at worldbadminton.com/rules, read on 28 Dec 2026. */
   var U = function (id, call, law, why, serve) { return { id: id, call: call, law: law, why: why, serve: !!serve }; };
   P.SCENES = [
     U('netTouch', 'fault', '13.4.1', 'Vợt chạm lưới là lỗi'),
@@ -99,7 +99,7 @@
     U('reachOver', 'fault', '13.4.2', 'Đánh cầu bên sân người ta là lỗi'),
     U('highServe', 'fault', '9.1.6', 'Giao cầu phải dưới 1,15 m', true),
     U('lowServe', 'ok', '9.1.6', 'Giao dưới 1,15 m là đúng', true),
-    U('netCord', 'ok', '13.2', 'Chạm lưới qua vẫn tính', true),
+    U('netCord', 'ok', '9.1', 'Chạm lưới qua vẫn tính', true),
     U('bodyHit', 'fault', '13.3.4', 'Cầu trúng người là lỗi'),
     U('doubleHit', 'fault', '13.3.7', 'Đánh 2 lần liên tiếp là lỗi'),
     U('clear', 'ok', '7.3', 'Cú đánh sạch sẽ'),
@@ -116,15 +116,16 @@
     U('partnerPass', 'fault', '13.3.8', 'Đôi: không được chuyền cho nhau'),
     U('footOnLine', 'fault', '9.1.3', 'Giao cầu không được đạp vạch', true),
     U('shout', 'fault', '13.4.5', 'Cố ý hét làm phân tâm là lỗi'),
-    U('gesture', 'fault', '13.4.5', 'Múa may làm đối thủ phân tâm là lỗi'),
+    U('gesture', 'fault', '13.4.5', 'Cố ý múa may làm phân tâm là lỗi'),
     U('netBlock', 'fault', '13.4.4', 'Chắn vợt sát lưới, cản cú đánh là lỗi'),
     U('netGuard', 'ok', '13.4.4', 'Giơ vợt không chạm, không cản: được'),
     U('underReach', 'fault', '13.4.3', 'Thò qua dưới lưới cản đối thủ là lỗi'),
-    /* a raised hand is "not ready" in the BWF's instructions to umpires (5.10.3.1) */
+    /* a raised hand is "not ready" in the BWF's Instructions to Technical Officials (5.10.3.1, in force 23 Oct 2026) */
     U('notReady', 'let', '14.2.1', 'Giơ tay là chưa sẵn sàng: đánh lại', true),
     U('netStuck', 'let', '14.2.3', 'Giữa pha, cầu đậu trên lưới: đánh lại'),
     U('broken', 'let', '14.2.4', 'Cầu rời đế giữa pha: đánh lại'),
-    U('stray', 'let', '14.2.7', 'Cầu sân bên bay vào: đánh lại')
+    /* never by itself: only if it obstructs or distracts (Instructions 5.9.1.2), so the goose is seen to notice it */
+    U('stray', 'let', '14.2.7', 'Cầu sân bên làm phân tâm: đánh lại')
   ];
 
   /* which box to serve from: even score on the right, odd on the left */
@@ -274,6 +275,20 @@
     }
     st.land = st.segs[st.segs.length - 1].t1;
     return st;
+  };
+
+  /* Where a struck shuttle is, k of the way (0 to 1) from a to b in a shot that rises `high` metres. A shot that crosses
+     the net always goes over it (13.3.2): where the plain arc would not, it climbs to the net and drops steeply past it. */
+  P.OVER = 1.78;                                          /* the middle of a shuttle that just clears the tape */
+  P.flight = function (a, b, k, high) {
+    var u = 1 - Math.pow(1 - Math.max(0, Math.min(1, k)), 1.5);
+    var at = function (i) { return a[i] + (b[i] - a[i]) * u; }, p = [at(0), at(1) + 4 * high * u * (1 - u), at(2)];
+    if (a[2] * b[2] >= 0) return p;
+    var n = a[2] / (a[2] - b[2]);                         /* how far along the net is */
+    if (a[1] + (b[1] - a[1]) * n + 4 * high * n * (1 - n) >= P.OVER) return p;
+    var w = u / n, v = (u - n) / (1 - n);
+    p[1] = u < n ? a[1] + (P.OVER - a[1]) * w + Math.max(0.15, P.OVER - a[1]) * w * (1 - w) : P.OVER + (b[1] - P.OVER) * v * v;
+    return p;
   };
 
   /* every five returns the goose comes back tougher, up to the fourth look */
