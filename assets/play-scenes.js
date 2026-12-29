@@ -142,7 +142,7 @@
     /* a backhand serve: elbow out, the racket head hanging in front below the hand. Pulled back to the body, held, only then pushed.
        Seen from the front quarter, which is how a backhand is told. It starts late so the camera is there to see the pull.
        show is the moment the picture goes back to once the call is made: the fault, not what came after it */
-    serveDelay: { off: 2.8, wait: 3.3, show: 1.9, x: -0.8, z: -2.5, view: [0.95, -1.9, 5.0], cam: { p: [1.65, 2.25, 0.05], t: [-0.8, 0.95, -2.0] }, face: [0.4, 0, 0.92], elbow: 0.12, hits: [2.8], say: [1.3, 2.6, '⏳…'], keys: [
+    serveDelay: { off: 2.8, wait: 3.3, show: 1.9, x: -0.8, z: -2.5, view: [0.95, -1.9, 5.0], cam: { p: [1.65, 2.25, 0.05], t: [-0.8, 0.95, -2.0] }, face: [0.4, 0, 0.92], elbow: 0.12, hits: [2.8], say: [1.3, 2.6, '⏳…'], tagAt: [-0.8, 1.86, -2.05], sayAt: [-1.45, 1.6, -1.9], talkAt: [-1.45, 1.6, -1.9], keys: [
       K(0, [-0.9, 0.85, -1.42], [-0.56, 1.14, -1.56], [-0.94, 0.84, -1.3]), K(0.8, [-0.9, 0.85, -1.42], [-0.56, 1.14, -1.56], [-0.94, 0.84, -1.3]),
       K(1.2, [-0.66, 0.84, -1.86], [-0.36, 1.16, -1.92], [-0.94, 0.84, -1.3]), K(2.6, [-0.66, 0.84, -1.86], [-0.36, 1.16, -1.92], [-0.94, 0.84, -1.3]),
       K(2.8, [-0.94, 0.84, -1.3], [-0.6, 1.14, -1.48], [-0.94, 0.84, -1.3]), K(3.05, [-1.0, 1.05, -1.18], [-0.62, 1.22, -1.42], [-0.94, 0.84, -1.3]),

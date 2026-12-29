@@ -386,7 +386,7 @@
     var wear = function (who, o) {                           /* this goose is that person */
       o.lady = S.cast[who].f; o.id = who + 1;
       if (o.look === undefined) o.look = shuttleAt;
-      marks.push({ who: who, at: [o.x, 1.92 + (o.hop || 0), o.z], blame: blamed.indexOf(who) >= 0 });
+      marks.push({ who: who, at: o.tagAt || [o.x, 1.92 + (o.hop || 0), o.z], foot: [o.x, o.z], blame: blamed.indexOf(who) >= 0 });
       return o;
     };
     cheer = Math.max(0, cheer - dt); shake = Math.max(0, shake - dt); punch = Math.max(0, punch - dt * 2.2);
@@ -426,7 +426,7 @@
       if (sc.wide) want = wide;
       if (sc.cam) want = sc.cam;
       var hop = sc.jump ? sc.jump * ease((t - 0.8) / 0.45) * (1 - ease((t - 2) / 0.4)) : 0;
-      g = { x: goose.x = sc.x, z: goose.z = sc.walk ? V.walkAt(sc, t) : sc.z, hand: now.h, head: now.r, hop: hop, flap: 0, face: sc.face, elbow: sc.elbow };   /* face: strings turned to be seen */
+      g = { x: goose.x = sc.x, z: goose.z = sc.walk ? V.walkAt(sc, t) : sc.z, hand: now.h, head: now.r, hop: hop, flap: 0, face: sc.face, elbow: sc.elbow, tagAt: sc.tagAt };   /* face: strings turned to be seen */
       if (pre) {
         /* the opening rally, seen from behind the goose so both ends of the court are in the picture */
         want = wide;
@@ -643,7 +643,8 @@
     }
     var posing = S.showoff && mode === 'reveal';
     var talking = bubble && clock >= bubble.from && clock < bubble.until && inPlay && !posing;
-    var words = talking ? { text: bubble.text, at: [call ? S.stage.far[0][0] : g.x, level() >= 3 ? 2.2 : 2.05, call ? S.stage.far[0][1] : g.z] } : posing ? null : sceneSay;
+    var said = S.q && S.q.type === 'scene' && !posing && SCENES[S.q.scene].talkAt;     /* a close view has its own place for a bubble */
+    var words = talking ? { text: bubble.text, at: said || [call ? S.stage.far[0][0] : g.x, level() >= 3 ? 2.2 : 2.05, call ? S.stage.far[0][1] : g.z] } : posing ? null : sceneSay;
     if (words) speech.textContent = tr(words.text);
     name(speech, words ? words.at : null);
     names(marks, shuttleAt, words);
@@ -651,9 +652,9 @@
     /* whoever caused it stands in a red ring */
     marks.forEach(function (m) {
       if (!m.blame) return;
-      var r = 0.78 + (calm ? 0 : Math.sin(clock * 6) * 0.04);
-      R.draw('disc', G.M(m.at[0], 0.013, m.at[2], r, 1, r), G.colors.red, { flat: 1, alpha: 0.45 });
-      R.draw('ring', G.M(m.at[0], 0.022, m.at[2], r, r, 0.08, 0, Math.PI / 2), G.colors.red, { flat: 1 });
+      var r = 0.78 + (calm ? 0 : Math.sin(clock * 6) * 0.04), f = m.foot || [m.at[0], m.at[2]];
+      R.draw('disc', G.M(f[0], 0.013, f[1], r, 1, r), G.colors.red, { flat: 1, alpha: 0.45 });
+      R.draw('ring', G.M(f[0], 0.022, f[1], r, r, 0.08, 0, Math.PI / 2), G.colors.red, { flat: 1 });
     });
 
     var k2 = calm ? 1 : 1 - Math.exp(-dt * 4);
