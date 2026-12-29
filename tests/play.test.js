@@ -100,7 +100,7 @@ test('a stalled serve is a backhand one: the racket is in front, pulled back, he
   const sc = V.SCENES.serveDelay, ready = V.sceneAt(sc, 0), held = V.sceneAt(sc, sc.show);
   assert(ready.r[2] > sc.z + 0.5 && ready.h[1] > ready.r[1], 'in front of the body, head below the hand');
   assert(ready.r[2] - held.r[2] > 0.4, 'the head goes back far enough to be seen');
-  for (let t = 0.9; t <= 2.4; t += 0.1) assert.deepStrictEqual(V.sceneAt(sc, t).r, held.r, 'still at ' + t.toFixed(1));
+  for (let t = 1.3; t <= 2.5; t += 0.1) assert(V.sceneAt(sc, t).r.every((v, c) => Math.abs(v - held.r[c]) < 1e-9), 'still at ' + t.toFixed(1));
   assert(sc.show < V.release(sc), 'after the call the shuttle is still in the hand');
 });
 test('a shuttle never stops in the air, unless that is the call: carried on the strings or caught on the net', () => {

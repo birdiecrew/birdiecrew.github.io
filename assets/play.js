@@ -426,7 +426,7 @@
       if (sc.wide) want = wide;
       if (sc.cam) want = sc.cam;
       var hop = sc.jump ? sc.jump * ease((t - 0.8) / 0.45) * (1 - ease((t - 2) / 0.4)) : 0;
-      g = { x: goose.x = sc.x, z: goose.z = sc.walk ? V.walkAt(sc, t) : sc.z, hand: now.h, head: now.r, hop: hop, flap: 0, face: sc.face };   /* face: strings turned to be seen */
+      g = { x: goose.x = sc.x, z: goose.z = sc.walk ? V.walkAt(sc, t) : sc.z, hand: now.h, head: now.r, hop: hop, flap: 0, face: sc.face, elbow: sc.elbow };   /* face: strings turned to be seen */
       if (pre) {
         /* the opening rally, seen from behind the goose so both ends of the court are in the picture */
         want = wide;
