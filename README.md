@@ -67,7 +67,7 @@ tests/                node tests, browser tests, the runner
 
 ## Security in one paragraph
 
-A policy in the card and coach pages blocks every network call (`connect-src 'none'`); the game page may reach only a Google script, for its leaderboard. Each policy also blocks inline scripts and outside files. The pages are marked noindex with no referrer. The only things that leave are a link the coach sends herself and, if a player joins the game's leaderboard, a made-up nickname and a score; and the only outside page the code opens is Zalo. Student data is never committed to this public repo.
+A policy in the card and coach pages blocks every network call (`connect-src 'none'`); the game page may reach only a Google script, for its leaderboard. Each policy also blocks inline scripts and outside files. The pages are marked noindex with no referrer. The only things that leave are a link the coach sends herself and, if a player joins the game's leaderboard, a nickname (made up, or typed by the player) and a score; and the only outside pages the site opens are Zalo and, when a player taps a law link in the game, the badminton rules at worldbadminton.com. Student data is never committed to this public repo.
 
 ## Known limits (need a real phone)
 

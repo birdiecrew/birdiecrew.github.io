@@ -1,12 +1,9 @@
 /**
  * Cầu Khó Đỡ: the class leaderboard, one Google Apps Script. Setup steps are in board/README.md.
- * It keeps a made-up nickname, a random number for the phone and that phone's best score of the week. Nothing else.
+ * It keeps a nickname, a random number for the phone and that phone's best score of the week. Nothing else.
  * The scores are kept in the script's own properties, so it needs no access to any file or to the account.
  */
 
-/* the same two lists as assets/play-board.js; a test keeps them equal */
-var FIRST = ['Vịt', 'Ngan', 'Gà', 'Cò', 'Mèo', 'Gấu', 'Cáo', 'Sóc', 'Ếch', 'Thỏ', 'Trâu', 'Cua', 'Khỉ', 'Heo', 'Sẻ', 'Cú'];
-var LAST = ['Lém Lỉnh', 'Đập Cầu', 'Bỏ Nhỏ', 'Siêu Tốc', 'Mít Ướt', 'Lì Đòn', 'Ham Ăn', 'Ngủ Gật', 'Tạt Lưới', 'Thần Sầu', 'Nhảy Cao', 'Cứu Cầu'];
 var TOP = 20, MAX_PLAYERS = 300, MAX_HITS = 500, KEEP_WEEKS = 4;
 
 function doGet(e) {
@@ -51,14 +48,16 @@ function maxScore(hits) {
 
 function whole(n, from, to) { return typeof n === 'number' && Math.floor(n) === n && n >= from && n <= to; }
 
+/* a nickname: 2 to 20 letters and numbers with single spaces, so no links and no markup */
+function goodName(n) { return typeof n === 'string' && n.length >= 2 && n.length <= 20 && /^[\p{L}\p{M}\p{N}]+( [\p{L}\p{M}\p{N}]+)*$/u.test(n); }
+
 /* what is wrong with an entry, or '' if it can be saved. This stops mistakes and lazy cheating, not a determined cheat. */
 function check(d, now) {
   if (!d || typeof d !== 'object') return 'unreadable';
   /* this week, or the one that ended within the last hour (a game started just before midnight) */
   if (d.week !== weekOf(now) && d.week !== weekOf(new Date(now.getTime() - 3600 * 1000))) return 'week';
   if (typeof d.id !== 'string' || !/^p[0-9a-f]{16}$/.test(d.id)) return 'id';
-  var name = FIRST.some(function (a) { return LAST.some(function (b) { return d.name === a + ' ' + b; }); });
-  if (!name) return 'name';
+  if (!goodName(d.name)) return 'name';
   if (!whole(d.hits, 0, MAX_HITS) || !whole(d.score, d.hits * 100, maxScore(d.hits))) return 'score';
   if (!whole(d.tries, 1, 9999)) return 'tries';
   return '';
@@ -100,6 +99,6 @@ function board(rows, week, id) {
     .sort(function (a, b) { return Number(b[3]) - Number(a[3]) || new Date(a[6]) - new Date(b[6]); });
   var mine = null;
   list.forEach(function (r, i) { if (r[1] === id) mine = { rank: i + 1, name: String(r[2]), score: Number(r[3]), tries: Number(r[5]) }; });
-  return { ok: true, week: week, total: list.length, me: mine,
+  return { ok: true, typed: true, week: week, total: list.length, me: mine,
     rows: list.slice(0, TOP).map(function (r) { return { name: String(r[2]), score: Number(r[3]), tries: Number(r[5]), me: r[1] === id }; }) };
 }

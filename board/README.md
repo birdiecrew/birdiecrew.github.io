@@ -14,10 +14,11 @@ The script asks for no access to your files.
 
 ## What it keeps
 
-A made-up nickname, a random number for the phone, and that phone's best score and number of matches each week, for about four weeks.
+A nickname the player types or picks, a random number for the phone, and that phone's best score and number of matches each week, for about four weeks.
 The board shows one row per browser: the best score, with the number of matches beside it.
-No real names, no student data. Anyone who has the web address can read the board and send scores. The script refuses
-other names and impossible scores, but someone who reads the code can still send a fake score.
+No student data. Anyone who has the web address can read the board and send scores. A nickname is 2 to 20 letters and
+numbers, so it cannot hold a link, but it can hold any words: delete a line you do not want. The script refuses impossible
+scores, but someone who reads the code can still send a fake one.
 
 ## Look after it
 
