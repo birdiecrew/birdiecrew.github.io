@@ -675,8 +675,8 @@
     var flap = o.flap || 0, hold = o.hold ? turn(o.hold) : null, holdK = hold ? (o.holdK === undefined ? 1 : o.holdK) : 0;
     var join = function (a, b, k) { return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]; };
     /* a wing that reaches from the shoulder to a point, with the elbow out and low */
-    var reach = function (shoulder, to, out, col, ahead) {
-      var elbow = join(shoulder, to, 0.52); elbow[0] += out * 0.13; elbow[1] -= 0.11; elbow[2] += ahead === undefined ? -0.05 : ahead;
+    var reach = function (shoulder, to, out, col, ahead, lift) {
+      var elbow = join(shoulder, to, 0.52); elbow[0] += out * (0.13 + (lift || 0)); elbow[1] += (lift || 0) - 0.11; elbow[2] += ahead === undefined ? -0.05 : ahead;
       R.loft([shoulder, elbow, join(elbow, to, 0.72), to], [[0.12, 0.15], [0.085, 0.1], [0.06, 0.068], [0.038, 0.042]], col, { side: [0, 0, 1] });
     };
     R.part([x, 0.8, z]);
@@ -721,7 +721,7 @@
     hand = hand || [rest[0], rest[1] + Math.sin(t * 3) * 0.012, rest[2]];
     head = head || at(0.84, 1.32, 0.32);
     R.part([x, 0.8, z]);
-    reach(at(0.28, 0.86, 0.12, 0.2), hand, 1, shade);
+    reach(at(0.28, 0.86, 0.12, 0.2), hand, 1, shade, undefined, o.elbow);   /* elbow: raised and out, as for a backhand */
     R.part([x, 0.8, z]);
     racket(R, tex, hand, head, o.face && turn([x + o.face[0], o.face[1], z + o.face[2]]).map(function (v, i) { return v - [x, 0, z][i]; }));
     grip(R, hand, norm(sub(head, hand)), coat);

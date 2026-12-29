@@ -96,6 +96,13 @@ test('every acted moment names its law, explains itself in one short line, and h
   }
   for (const call of ['fault', 'ok', 'let']) assert(P.SCENES.filter((u) => u.call === call).length >= 4, call);
 });
+test('a stalled serve is a backhand one: the racket is in front, pulled back, held still, and stays on screen after the call', () => {
+  const sc = V.SCENES.serveDelay, ready = V.sceneAt(sc, 0), held = V.sceneAt(sc, sc.show);
+  assert(ready.r[2] > sc.z + 0.5 && ready.h[1] > ready.r[1], 'in front of the body, head below the hand');
+  assert(ready.r[2] - held.r[2] > 0.4, 'the head goes back far enough to be seen');
+  for (let t = 1.3; t <= 2.5; t += 0.1) assert(V.sceneAt(sc, t).r.every((v, c) => Math.abs(v - held.r[c]) < 1e-9), 'still at ' + t.toFixed(1));
+  assert(sc.show < V.release(sc), 'after the call the shuttle is still in the hand');
+});
 test('a shuttle never stops in the air, unless that is the call: carried on the strings or caught on the net', () => {
   for (const u of P.SCENES) {
     const sc = V.SCENES[u.id], stops = ['sling', 'serveCaught', 'netStuck', 'serveTrapped', 'netTrapped'].includes(u.id);

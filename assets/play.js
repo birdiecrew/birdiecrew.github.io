@@ -413,7 +413,10 @@
       g.honk = (clock % 3) < 0.25; g.mad = mode !== 'over';
     } else if (fault) {
       /* it is acted once and then holds still; only the replay button starts it again */
-      var sc = SCENES[q.scene], lead = S.lead, T = Math.min(clock - (S.replayAt === null ? S.t0 : S.replayAt), lead + (sc.loop || LOOP)), t = T - lead;
+      var sc = SCENES[q.scene], lead = S.lead, T = Math.min(clock - (S.replayAt === null ? S.t0 : S.replayAt), lead + (sc.loop || LOOP));
+      /* once called, a moment that would otherwise end after its fault goes back to it (a replay plays through first) */
+      if (mode === 'reveal' && sc.show !== undefined && (S.replayAt === null || T >= lead + (sc.loop || LOOP))) T = lead + sc.show;
+      var t = T - lead;
       var pre = t < 0 ? V.leadAt(sc, T) : null, now = pre || sceneAt(sc, t), then = t + 0.03 < 0 ? V.leadAt(sc, T + 0.03) : sceneAt(sc, t + 0.03);
       var v = sc.view;                                       /* from the side, so the net and the heights can be judged */
       var across = sc.other || (lead ? sc.foe || V.WAIT : null), turn = sc.turn !== undefined ? sc.turn : lead ? -2 : 0;
@@ -423,7 +426,7 @@
       if (sc.wide) want = wide;
       if (sc.cam) want = sc.cam;
       var hop = sc.jump ? sc.jump * ease((t - 0.8) / 0.45) * (1 - ease((t - 2) / 0.4)) : 0;
-      g = { x: goose.x = sc.x, z: goose.z = sc.walk ? V.walkAt(sc, t) : sc.z, hand: now.h, head: now.r, hop: hop, flap: 0 };
+      g = { x: goose.x = sc.x, z: goose.z = sc.walk ? V.walkAt(sc, t) : sc.z, hand: now.h, head: now.r, hop: hop, flap: 0, face: sc.face, elbow: sc.elbow };   /* face: strings turned to be seen */
       if (pre) {
         /* the opening rally, seen from behind the goose so both ends of the court are in the picture */
         want = wide;
