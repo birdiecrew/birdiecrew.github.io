@@ -244,6 +244,12 @@
   P.multiplier = function (streak) { return Math.min(4, 1 + Math.floor((streak - 1) / 3)); };
   P.points = function (streak, timeLeft) { return (100 + Math.round(50 * Math.max(0, Math.min(1, timeLeft)))) * P.multiplier(streak); };
   /* seconds to answer, once the moment has been seen: shorter as the match goes on, never too short to choose */
+  /* what the shots carry when effects are on: one of three, never the same as the card before */
+  P.ELEMENTS = ['fire', 'ice', 'thunder'];
+  P.element = function (last, rnd) {
+    var others = P.ELEMENTS.filter(function (e) { return e !== last; });
+    return others[Math.min(others.length - 1, Math.floor(rnd() * others.length))];
+  };
   P.seconds = function (type, turn) { return Math.max(type === 'scene' ? 5.5 : 5, (type === 'scene' ? 8.5 : 8) - 0.12 * turn); };
 
   /* A line call is played out, so the player sees what it is instead of being told: two a side is doubles;

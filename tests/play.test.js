@@ -246,6 +246,58 @@ test('every corner of every goose is a real point, before and after the screen i
     }
   } finally { [global.window, global.document] = saved; }
 });
+test('no goose is in the net: it stands clear, a body that is faulted for touching it bows the net, and only the rackets meant to touch it do', () => {
+  const anything = () => new Proxy(function () {}, { get: (t, k) => k === Symbol.toPrimitive ? () => 0 : anything(), apply: () => anything(), set: () => true });
+  const constants = { ARRAY_BUFFER: 1, ELEMENT_ARRAY_BUFFER: 2, FRAMEBUFFER_COMPLETE: 3 }, bound = {};
+  const gl = new Proxy({}, { get: (t, k) => k in constants ? constants[k]
+    : k === 'createBuffer' ? () => ({}) : k === 'bindBuffer' ? (a, b) => { bound[a] = b; } : k === 'bufferData' ? (a, d) => { if (a === 1) bound[1].data = d.slice(); }
+    : k === 'getProgramParameter' ? () => true : k === 'checkFramebufferStatus' ? () => 3 : () => ({}) });
+  const saved = [global.window, global.document];
+  global.window = { devicePixelRatio: 1 };
+  global.document = { createElement: () => ({ getContext: anything }) };
+  try {
+    delete require.cache[require.resolve('../assets/play3d.js')];
+    require('../assets/play3d.js');
+    const G = global.window.PLAY3D, R = G.init({ getContext: () => gl, clientWidth: 400, clientHeight: 800 }), tex = G.scenery(R);
+    let part = 0, found = null;
+    const draw = R.draw, partFn = R.part;
+    R.part = (w) => { part++; partFn(w); };
+    R.draw = (shape, m, color, o) => {
+      const d = (typeof shape === 'string' ? R.meshes[shape] : shape).v.data;
+      if (found && !(o && o.alpha !== undefined)) for (let i = 0; i < d.length; i += 8) {
+        const at = (r) => m[r] * d[i] + m[4 + r] * d[i + 1] + m[8 + r] * d[i + 2] + m[12 + r];
+        found.push([at(0), at(1), at(2), part]);
+      }
+      draw(shape, m, color, o);
+    };
+    /* the last thing a goose draws is its racket */
+    const corners = (o) => { found = []; part = 0; G.goose(R, tex, o); const all = found.filter((v) => v[3] !== part); found = null; R.render({ p: [0, 5, -10], t: [0, 0, 0] }, 0, [0, 0, 0]); return all; };
+    /* how the net bows for a goose leaning on it, as the court draws it */
+    const bow = (push) => { let deep; const sheet = R.sheet; R.sheet = (w, y0, y1, fn) => { deep = fn; }; G.court(R, P, tex, 0, 0, 0, { wall: [1, 1, 1], edge: [1, 1, 1], mat: [1, 1, 1] }, push); R.sheet = sheet; R.render({ p: [0, 5, -10], t: [0, 0, 0] }, 0, [0, 0, 0]); return deep; };
+    const ease = (k) => { k = Math.max(0, Math.min(1, k)); return k * k * (3 - 2 * k); };
+    const meant = ['netTouch', 'postTouch', 'netAfter'];                  /* the racket is the thing that touches */
+    for (const id of ['netTouch', 'postTouch', 'netAfter', 'followThrough', 'gesture', 'netBlock', 'netGuard', 'reachOver', 'underFree', 'underReach', 'netBody']) {
+      const sc = V.SCENES[id];
+      for (let t = 0; t <= (sc.loop || V.LOOP); t += 0.1) {
+        const now = V.sceneAt(sc, t), z = sc.walk ? V.walkAt(sc, t) : sc.z;
+        const hop = sc.jump ? sc.jump * ease((t - 0.8) / 0.45) * (1 - ease((t - 2) / 0.4)) : 0;
+        const all = corners({ x: sc.x, z, hand: now.h, head: now.r, hop, face: sc.face, elbow: sc.elbow, look: now.s, t: 100 + t, id: 1 });
+        const deep = sc.extra === 'netBody' ? bow({ x: sc.x, z }) : null;
+        const through = all.find((v) => v[1] >= 0.77 && v[1] <= 1.55 && Math.abs(v[0]) < 3.05 && v[2] > (deep ? deep(v[0], v[1]) : 0));
+        assert(!through, id + ' at ' + t.toFixed(1) + ' s: the goose is in the net' + (through ? ' (' + through.slice(0, 3).map((n) => n.toFixed(2)) + ')' : ''));
+        /* where the racket, hand to head, passes the net */
+        const d = now.r.map((v, i) => v - now.h[i]), l = Math.hypot(...d), tip = now.r.map((v, i) => v + d[i] / l * 0.18);
+        if (!meant.includes(id) && now.h[2] < 0 && tip[2] > 0) {
+          const y = now.h[1] + (tip[1] - now.h[1]) * (-now.h[2] / (tip[2] - now.h[2]));
+          assert(y < 0.74 || y > 1.62, id + ' at ' + t.toFixed(1) + ' s: the racket is through the net, ' + y.toFixed(2) + ' m up');
+        }
+      }
+    }
+    assert(bow({ x: -1.2, z: -0.36 })(-1.2, 1.5) > 0.4, 'the net gives way to the goose that leans on it');
+    assert(Math.abs(bow({ x: -1.2, z: -0.36 })(2.5, 1.5)) < 0.01, 'and stays put far from it');
+    assert(/netShake, mood, netPush\)/.test(fs.readFileSync(path.join(__dirname, '..', 'assets', 'play.js'), 'utf8')), 'the game tells the court who is leaning on the net');
+  } finally { [global.window, global.document] = saved; }
+});
 test('no goose walks through or stands inside another in a line call', () => {
   const r = P.random(9);
   for (let i = 0; i < 300; i++) {
@@ -416,6 +468,18 @@ test('a line call is played out so it can be read without words: one or two a si
     }
   }
 });
+test('every shot carries fire, ice or thunder: a change from card to card, all three turning up', () => {
+  const rnd = P.random(5), count = {};
+  let last = null;
+  for (let i = 0; i < 3000; i++) {
+    const e = P.element(last, rnd);
+    assert(P.ELEMENTS.includes(e) && e !== last, e + ' after ' + last);
+    count[e] = (count[e] || 0) + 1;
+    last = e;
+  }
+  for (const e of P.ELEMENTS) assert(count[e] > 800, e + ' ' + count[e]);
+});
+
 test('every text of the game has its English, and Vietnamese is what a new player sees', () => {
   const L = require('../assets/play-lang.js'), has = (s) => Object.prototype.hasOwnProperty.call(L.EN, s);
   const vietnamese = /(?![×÷])[À-ỹĐđ]/;                 /* × and ÷ sit among the accented letters */
