@@ -1,15 +1,19 @@
-/* The class leaderboard: the only part of the game that uses the network. It sends a made-up nickname, a random number
+/* The class leaderboard: the only part of the game that uses the network. It sends a nickname, a random number
    for this phone and the best score of the week, to the class's own Google script (board/leaderboard.gs). */
 (function (root) {
   var B = {};
   /* the script's web address, ending in /exec (see board/README.md). Empty means no leaderboard is shown. */
   B.url = 'https://script.google.com/macros/s/AKfycbx_bDaVEGhVg329f0foK1HJYOON-_H_IbLFUxAawNqvu-ckrFNMgu-TyHzuBZWzFzo-/exec';
 
-  /* a name is one word from each list, never typed in, so nothing rude can reach the board.
-     The script holds the same two lists and refuses any other name. */
+  /* the name offered to a player: one word from each list. They may type their own instead */
   B.FIRST = ['Vịt', 'Ngan', 'Gà', 'Cò', 'Mèo', 'Gấu', 'Cáo', 'Sóc', 'Ếch', 'Thỏ', 'Trâu', 'Cua', 'Khỉ', 'Heo', 'Sẻ', 'Cú'];
   B.LAST = ['Lém Lỉnh', 'Đập Cầu', 'Bỏ Nhỏ', 'Siêu Tốc', 'Mít Ướt', 'Lì Đòn', 'Ham Ăn', 'Ngủ Gật', 'Tạt Lưới', 'Thần Sầu', 'Nhảy Cao', 'Cứu Cầu'];
   B.nick = function (rnd) { return B.FIRST[Math.floor(rnd() * B.FIRST.length)] + ' ' + B.LAST[Math.floor(rnd() * B.LAST.length)]; };
+  /* a typed name, as the script will take it: letters, numbers and single spaces, 20 at most; '' if too short */
+  B.clean = function (text) {
+    var t = String(text).normalize('NFC').replace(/[^\p{L}\p{N} ]/gu, '').replace(/ +/g, ' ').trim().slice(0, 20).trim();
+    return t.length < 2 ? '' : t;
+  };
   /* which phone is which, so two players with one nickname stay apart; it says nothing about the person */
   B.newId = function () {
     var bytes = new Uint8Array(8), c = root.crypto || (typeof require === 'function' && require('crypto').webcrypto);

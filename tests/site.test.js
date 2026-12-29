@@ -50,8 +50,10 @@ test('the front page is the card and the coach page is /admin/', () => {
 test('no outside address appears in any script or style', () => {
   for (const f of fs.readdirSync(path.join(root, 'assets')).filter((x) => /\.(js|css)$/.test(x))) {
     const hits = (read('assets/' + f).match(/https?:\/\/[^\s'"`)]+/g) || []).filter((u) => !/^https:\/\/(zalo\.me|birdiecrew\.github\.io|www\.w3\.org|www\.youtube\.com)/.test(u));
-    /* the one exception: the game's leaderboard, a Google script, in its own file (play.test.js checks the policy that goes with it) */
-    assert.deepStrictEqual(hits.filter((u) => !(f === 'play-board.js' && /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(u))), [], f);
+    /* two exceptions, each in its own game file: the leaderboard, a Google script (play.test.js checks the policy that goes with it),
+       and the rules page a player can open from an answer (a plain link, nothing is fetched) */
+    assert.deepStrictEqual(hits.filter((u) => !(f === 'play-board.js' && /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(u))
+      && !(f === 'play-core.js' && u === 'https://www.worldbadminton.com/rules/#')), [], f);
   }
 });
 test('the only outside address the code reaches is Zalo, and only by opening it', () => {

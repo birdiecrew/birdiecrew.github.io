@@ -130,6 +130,7 @@
     /* never by itself: only if it obstructs or distracts (Instructions 5.9.1.2), so the goose is seen to notice it */
     U('stray', 'let', '14.2.7', 'Cầu sân bên làm phân tâm: đánh lại'),
     U('serveDelay', 'fault', '9.1.2', 'Rút vợt ra sau rồi chần chừ là lỗi', true),
+    U('serveSmooth', 'ok', '9.1.2', 'Rút vợt rồi đẩy ngay: đúng luật', true),
     U('serveFeint', 'fault', '9.1.7', 'Nhử khi giao cầu là lỗi', true),
     U('partnerReturn', 'fault', '13.2.3', 'Chỉ người nhận mới được đỡ giao cầu', true),
     U('serveTrapped', 'fault', '13.2.2', 'Giao cầu qua lưới rồi kẹt lại là lỗi', true),
@@ -142,13 +143,16 @@
     U('netAfter', 'ok', '13.4.1', 'Cầu chạm sàn rồi mới chạm lưới: không lỗi'),
     U('underFree', 'ok', '13.4.3', 'Qua dưới lưới mà không cản ai: được'),
     U('netRoll', 'ok', '13.3.2', 'Chạm mép lưới rơi qua vẫn tính'),
-    U('swingReady', 'ok', '9.4', 'Đã vung vợt đỡ thì là đã sẵn sàng', true)
+    U('swingReady', 'ok', '9.4', 'Đã vung vợt đỡ rồi, giơ tay là muộn', true)
   ];
 
   /* which box to serve from: even score on the right, odd on the left */
+  /* where a Law can be read: the page has a mark for each of 7.x and 9.x, and only for the section elsewhere */
+  P.lawUrl = function (law) { var part = law.split('.')[0]; return 'https://www.worldbadminton.com/rules/#' + (part === '7' || part === '9' ? law : part); };
+
   P.sideCard = function (score) {
     var even = score % 2 === 0;
-    return { type: 'side', score: score, call: even ? 'right' : 'left', why: even ? 'Điểm chẵn: giao bên phải' : 'Điểm lẻ: giao bên trái' };
+    return { type: 'side', score: score, call: even ? 'right' : 'left', law: '11.1.1', why: even ? 'Điểm chẵn: giao bên phải' : 'Điểm lẻ: giao bên trái' };
   };
 
   /* the geese on court wear names from the VM Autumn Cup 2026 lists. f: a woman, so her goose wears the bow */
@@ -193,7 +197,7 @@
       var u = pool[Math.floor(rnd() * pool.length)], at = seen.indexOf(u.id);
       if (at >= 0) seen.splice(at, 1);
       seen.push(u.id);
-      return { type: 'scene', scene: u.id, serve: u.serve, call: u.call, why: u.why };
+      return { type: 'scene', scene: u.id, serve: u.serve, call: u.call, law: u.law, why: u.why };
     }
     return {
       next: function (only) {
@@ -204,10 +208,10 @@
         if (type === 'side') return P.sideCard(Math.floor(rnd() * 21));                 /* any score a server can have */
         if (type === 'line') {
           var kind = draw('kinds', P.DEALT), c = P.card(kind, rnd);
-          return { type: 'line', court: c, call: c.in ? 'ok' : 'out', why: P.why(c) };
+          return { type: 'line', court: c, call: c.in ? 'ok' : 'out', law: c.serve ? '9.1' : '13.3.1', why: P.why(c) };
         }
         var named = P.SCENES.filter(function (x) { return x.id === type; })[0];          /* ?only=ceiling, for looking at one */
-        if (named) return { type: 'scene', scene: named.id, serve: named.serve, call: named.call, why: named.why };
+        if (named) return { type: 'scene', scene: named.id, serve: named.serve, call: named.call, law: named.law, why: named.why };
         return acted(type);
       }
     };

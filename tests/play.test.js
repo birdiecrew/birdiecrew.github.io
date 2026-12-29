@@ -103,6 +103,26 @@ test('a stalled serve is a backhand one: the racket is in front, pulled back, he
   for (let t = 1.3; t <= 2.5; t += 0.1) assert(V.sceneAt(sc, t).r.every((v, c) => Math.abs(v - held.r[c]) < 1e-9), 'still at ' + t.toFixed(1));
   assert(sc.show < V.release(sc), 'after the call the shuttle is still in the hand');
 });
+test('the wing goes up only after the swing, so the serve and the hand are not seen together', () => {
+  const sc = V.SCENES.swingReady;
+  assert(sc.other.wave[0] > sc.off + 1.2 && sc.wait > sc.other.wave[0] + 0.45 && sc.wait <= sc.loop);
+});
+test('the stalled serve has a legal twin: the same view and the same pull, with no stop', () => {
+  const bad = V.SCENES.serveDelay, good = V.SCENES.serveSmooth;
+  assert.deepStrictEqual([good.cam, good.face, good.elbow], [bad.cam, bad.face, bad.elbow]);
+  assert.deepStrictEqual(V.sceneAt(good, 1.2).r, V.sceneAt(bad, 1.2).r, 'pulled back the same way');
+  assert(good.off - 1.2 < 0.3 && bad.off - 1.2 > 1.4, 'one is pushed at once, the other waits');
+});
+test('every answer can be checked: each card names a Law and links to where it is written', () => {
+  const g = P.game(P.random(7), []);
+  for (let i = 0; i < 200; i++) {
+    const c = g.next();
+    assert(/^\d+(\.\d+)+$/.test(c.law), c.type);
+    assert(/^https:\/\/www\.worldbadminton\.com\/rules\/#\d+(\.\d+)*$/.test(P.lawUrl(c.law)), c.law);
+  }
+  assert.strictEqual(P.lawUrl('9.1.2'), 'https://www.worldbadminton.com/rules/#9.1.2');
+  assert.strictEqual(P.lawUrl('14.2.5'), 'https://www.worldbadminton.com/rules/#14');
+});
 test('a shuttle never stops in the air, unless that is the call: carried on the strings or caught on the net', () => {
   for (const u of P.SCENES) {
     const sc = V.SCENES[u.id], stops = ['sling', 'serveCaught', 'netStuck', 'serveTrapped', 'netTrapped'].includes(u.id);
@@ -476,7 +496,7 @@ const entry = (o) => Object.assign({ week: 202652, id: 'p0123456789abcdef', name
 
 test('the board and the script agree on the names, the week and the best possible score', () => {
   const B = require('../assets/play-board.js'), s = script(NOW);
-  assert.deepStrictEqual([Array.from(s.box.FIRST), Array.from(s.box.LAST)], [B.FIRST, B.LAST]);
+  for (const a of B.FIRST) for (const b of B.LAST) assert(s.box.goodName(a + ' ' + b) && B.clean(a + ' ' + b) === a + ' ' + b, a + ' ' + b);
   for (const t of [NOW, '2026-12-28T00:01:00+07:00', '2027-01-03T12:00:00+07:00', '2027-01-04T12:00:00+07:00'])
     assert.strictEqual(s.box.weekOf(new Date(t)), P.week(new Date(t)).seed);
   let best = 0;
@@ -498,10 +518,19 @@ test('the script keeps one entry a phone a week, its best, and ranks them withou
   assert.deepStrictEqual(s.get(202701, other).rows, [], 'a new week starts empty');
   assert.strictEqual(s.locks(), 0);
 });
-test('the script refuses made-up names, impossible scores, other weeks and nonsense', () => {
+test('a typed nickname is letters and numbers only, and the script takes what the game sends', () => {
+  const B = require('../assets/play-board.js'), s = script(NOW);
+  for (const [typed, sent] of [['  Hiếu   Đập  ', 'Hiếu Đập'], ['<b>Hi</b>', 'bHib'], ['a.com/x', 'acomx'], ['Hie\u0302\u0301u', 'Hiếu'], ['x', ''], ['!!!', '']])
+    assert.strictEqual(B.clean(typed), sent, typed);
+  assert(B.clean('Một cái tên dài quá là dài luôn').length <= 20);
+  assert(s.post(entry({ name: 'Hiếu 99' })).ok);
+  assert.strictEqual(s.get(202652, 'p0123456789abcdef').typed, true);
+  for (const name of ['', 'x', 'a.com', '<i>hi</i>', ' Hiếu', 'a'.repeat(21), 5]) assert.strictEqual(s.post(entry({ name })).error, 'name', String(name));
+});
+test('the script refuses other names, impossible scores, other weeks and nonsense', () => {
   const s = script(NOW);
   const no = (o) => s.post(o && typeof o === 'object' ? entry(o) : o).error;
-  assert.deepStrictEqual([no({ name: '=HYPERLINK("x")' }), no({ name: 'Tên Tự Đặt' }), no({ score: 999999 }), no({ score: 100 }), no({ hits: 2.5 }),
+  assert.deepStrictEqual([no({ name: '=HYPERLINK("x")' }), no({ name: 'a.com' }), no({ score: 999999 }), no({ score: 100 }), no({ hits: 2.5 }),
     no({ week: 202601 }), no({ id: 'me' }), no({ tries: 0 }), no('{'), no('null')],
     ['name', 'name', 'score', 'score', 'score', 'week', 'id', 'tries', 'unreadable', 'unreadable']);
   assert.strictEqual(s.props.size, 0);
@@ -518,7 +547,7 @@ test('the script refuses made-up names, impossible scores, other weeks and nonse
   B.url = 'https://script.google.com/macros/s/test/exec';
   const saved = await B.call(202652, 'p0123456789abcdef', entry(), net), looked = await B.call(202652, 'p0123456789abcdef', null, net);
   assert.deepStrictEqual(looked, saved);
-  await assert.rejects(B.call(202652, 'x', entry({ name: 'nope' }), net), /name/);
+  await assert.rejects(B.call(202652, 'x', entry({ name: 'x.y' }), net), /name/);
   assert.deepStrictEqual(seen.map((c) => c.slice(1)), [['POST', 'omit'], ['GET', 'omit'], ['POST', 'omit']]);
   B.url = '';
 })().then(() => { p++; console.log('  ok  the game talks to the script and reads the reply'); },

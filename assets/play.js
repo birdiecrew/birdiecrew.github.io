@@ -58,12 +58,14 @@
     '<div class="g-loupe" id="loupe" hidden>' + REPLAY + '</div>' +
     '<div class="g-name" hidden></div><div class="g-name" hidden></div><div class="g-name" hidden></div><div class="g-name" hidden></div>' +
     '<div class="g-say" id="say" hidden></div><div class="g-flash" id="flash" aria-hidden="true"></div><div class="g-float" id="float" aria-hidden="true"></div>' +
-    '<div class="g-card" id="card"></div><button class="g-mute" id="mute" type="button"></button><button class="g-mute g-tune" id="tune" type="button">🎵</button>' +
+    '<div class="g-card" id="card"></div><button class="g-mute g-view" id="camera" type="button" hidden>🎥</button><button class="g-mute" id="mute" type="button"></button><button class="g-mute g-tune" id="tune" type="button">🎵</button>' +
     '<div class="g-lang" role="group" aria-label="Language"><button type="button" data-lang="en" lang="en">EN</button><button type="button" data-lang="vi" lang="vi">VN</button></div>';
   var $ = function (id) { return document.getElementById(id); };
   var card = $('card'), top_ = $('top'), toast = $('toast'), tag = $('tag'), mute = $('mute'), loupe = $('loupe');
   var tags = app.querySelectorAll('.g-name');
-  var speech = $('say'), flash = $('flash'), float_ = $('float'), tuneBtn = $('tune'), dark = $('dark');
+  var speech = $('say'), flash = $('flash'), float_ = $('float'), tuneBtn = $('tune'), dark = $('dark'), camBtn = $('camera');
+  /* the camera button goes round these; the first is the game's own choice for each moment */
+  var VIEWS = [{ name: 'Góc tự động' }, { name: 'Nhìn từ trên', p: [0, 15, 3.5], t: [0, 0, 0.2] }, { name: 'Nhìn từ bên sân', p: [8, 4.8, 4.5], t: [0, 0.4, -0.3] }], viewing = 0;
   /* start a CSS animation again from the beginning */
   function again(el, cls) { el.className = cls; void el.offsetWidth; el.className = cls + ' show'; }
   /* something floating over a spot on court, or nothing */
@@ -99,7 +101,7 @@
   function labels() {
     document.documentElement.lang = L.now;
     document.title = tr('VM Badminton | Cầu Khó Đỡ');
-    mute.setAttribute('aria-label', tr('Âm thanh')); tuneBtn.setAttribute('aria-label', tr('Nhạc')); tag.textContent = tr('1,15 m');
+    mute.setAttribute('aria-label', tr('Âm thanh')); camBtn.setAttribute('aria-label', tr('Đổi góc nhìn')); tuneBtn.setAttribute('aria-label', tr('Nhạc')); tag.textContent = tr('1,15 m');
     loupe.firstChild.setAttribute('aria-label', tr('Xem lại'));
     Array.prototype.forEach.call(app.querySelectorAll('[data-lang]'), function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-lang') === L.now)); });
   }
@@ -143,8 +145,9 @@
     card.className = 'g-card ' + (right ? 'ok' : 'miss');
     card.style.transform = '';
     card.innerHTML = (q.type === 'scene' ? REPLAY : '') + '<div class="g-verdict" role="status"><em>' + (right ? tr('Chuẩn! {call}', call) : timedOut ? tr('⏱ Hết giờ! Đó là {call}.', call) : tr('Trật rồi! Đó là {call}.', call)) + '</em>' +
-      '<b>' + tr(q.why) + '</b></div>' +
-      (right ? '' : '<div class="g-choices"><button type="button" class="g-btn go" data-act="next">' + tr('Tiếp ➜') + '</button></div>');
+      '<b>' + tr(q.why) + '</b>' +
+      '<a class="g-law" href="' + P.lawUrl(q.law) + '" target="_blank" rel="noopener noreferrer">📖 ' + tr('Luật {n}', { n: q.law }) + '</a></div>' +
+      (right && !S.reading ? '' : '<div class="g-choices"><button type="button" class="g-btn go" data-act="next">' + tr('Tiếp ➜') + '</button></div>');
     if (q.type === 'scene') card.firstChild.setAttribute('aria-label', tr('Xem lại'));
   }
 
@@ -174,7 +177,7 @@
   function nextCard() {
     var q = S.q = S.game.next(only), sc = q.type === 'scene' ? SCENES[q.scene] : null;
     if (sc) write('bc_play_seen', JSON.stringify(shown));
-    S.t0 = clock; S.answered = null; S.beeped = false;
+    S.t0 = clock; S.answered = null; S.beeped = false; S.reading = false;
     /* who the geese are this time; only a card with partners on court is doubles */
     S.cast = P.cast(q.type === 'line' ? q.court.doubles : !!(sc && sc.mate), S.who);
     S.lead = sc && !q.serve ? V.LEAD : 0;                   /* in play: the serve and its return come first */
@@ -241,7 +244,7 @@
     }
     hud(); tune();
     showVerdict(right, timedOut);
-    if (right) { var round = S, turn = S.turn; setTimeout(function () { if (S === round && S.turn === turn && S.mode === 'reveal') next(); }, 2600 + (S.showoff ? 900 : 0)); }
+    if (right) { var round = S, turn = S.turn; setTimeout(function () { if (S === round && S.turn === turn && S.mode === 'reveal' && !S.reading) next(); }, 2600 + (S.showoff ? 900 : 0)); }
   }
   function next() {
     if (S.mode !== 'reveal') return;
@@ -282,6 +285,7 @@
   /* ---- the class leaderboard ---- */
   var view = 0;                                          /* a reply that comes after the card has changed is dropped */
   var me_ = { name: read('bc_board_name'), id: read('bc_board_id') }, offer = '';
+  var typing = false;                                    /* true once the script says it takes a typed name */
   /* this phone's best of the week goes up with every look; the board keeps the best, so sending it again does no harm */
   function sync() {
     var w = weekly();
@@ -313,24 +317,34 @@
       '<div class="g-choices">' + (!me_.name && weekly().tries ? '<button type="button" class="g-btn go" data-act="nick">' + tr('Lên bảng') + '</button>' : '') +
       '<button type="button" class="g-btn go gold half" data-act="start">' + tr('▶ Chơi') + '</button><button type="button" class="g-btn go half" data-act="home">' + tr('← Về') + '</button></div>';
     var el = $('board');
-    sync().then(function (d) { if (view === at) el.innerHTML = table(d); },
+    sync().then(function (d) {
+      if (d.typed) typing = true;
+      if (view === at) el.innerHTML = table(d) + (me_.name && typing ? '<button type="button" class="g-link" data-act="nick">' + tr('✏️ Đổi tên') + '</button>' : '');
+    },
       function () { if (view === at) el.innerHTML = '<p>' + tr('📡 Chưa mở được bảng') + '</p><button type="button" class="g-link" data-act="board">' + tr('Thử lại ↻') + '</button>'; });
   }
   /* joining is asked once: nothing is sent before the player taps to join */
   function nickname() {
     view++;
-    offer = B.nick(Math.random);
+    offer = me_.name || B.nick(Math.random);
     redraw = nickCard;
     nickCard();
   }
   function nickCard() {
+    var at = view;
     card.className = 'g-card intro';
-    card.innerHTML = '<h1>' + tr('Tên của bạn') + '</h1><div class="g-nick" id="nick">' + esc(offer) + '</div><p>' + tr('Cả lớp sẽ thấy tên và điểm') + '</p>' +
+    card.innerHTML = '<h1>' + tr('Tên của bạn') + '</h1>' +
+      (typing ? '<input class="g-nick" id="nick" type="text" maxlength="20" autocomplete="off" enterkeyhint="done" aria-label="' + tr('Tên của bạn') + '" value="' + esc(offer) + '">'
+        : '<div class="g-nick" id="nick">' + esc(offer) + '</div>') + '<p>' + tr('Cả lớp sẽ thấy tên và điểm') + '</p>' +
       '<div class="g-choices"><button type="button" class="g-btn go gold" data-act="reroll">' + tr('🎲 Tên khác') + '</button>' +
       '<button type="button" class="g-btn go" data-act="join">' + tr('Lên bảng ➜') + '</button></div>';
+    /* an older script takes only the offered names, so the box appears only if it says it takes more */
+    if (!typing) B.call(week.seed, me_.id || '').then(function (d) { if (d.typed && view === at) { typing = true; nickCard(); } }, function () {});
   }
   function join() {
-    me_.name = offer; me_.id = me_.id || B.newId();
+    var name = typing ? B.clean(offer) : offer;
+    if (!name) { say(tr('Tên cần ít nhất 2 chữ'), 'bad'); return; }
+    me_.name = name; me_.id = me_.id || B.newId();
     write('bc_board_name', me_.name); write('bc_board_id', me_.id);
     board();
   }
@@ -642,6 +656,14 @@
       want = { p: [gx + 1.1, 2.1, gz + 3.4], t: [gx, 1.15, gz] };
     }
     var posing = S.showoff && mode === 'reveal';
+    /* the player's own choice of view. Not for "which side do you serve from?", where left and right must stay put */
+    camBtn.hidden = !inPlay || q.type === 'side';
+    var pick = VIEWS[viewing];
+    if (pick.p && !camBtn.hidden && !posing) {
+      var back = Math.max(1, Math.min(1.7, 0.85 * canvas.clientHeight / (canvas.clientWidth || 1)));   /* a tall screen stands further off */
+      var from = mix(pick.t, pick.p, back);
+      want = { p: [Math.min(8.5, from[0]), from[1], from[2]], t: pick.t };   /* the side walls stand at 8.9 */
+    }
     var talking = bubble && clock >= bubble.from && clock < bubble.until && inPlay && !posing;
     var said = S.q && S.q.type === 'scene' && !posing && SCENES[S.q.scene].talkAt;     /* a close view has its own place for a bubble */
     var words = talking ? { text: bubble.text, at: said || [call ? S.stage.far[0][0] : g.x, level() >= 3 ? 2.2 : 2.05, call ? S.stage.far[0][1] : g.z] } : posing ? null : sceneSay;
@@ -745,12 +767,15 @@
   document.addEventListener('pointerup', function () { up(false); });
   document.addEventListener('pointercancel', function () { up(true); });
   app.addEventListener('click', function (e) {
+    /* reading the Law: the match waits, and a right answer gets its own way on */
+    if (e.target.closest('.g-law') && S.mode === 'reveal') { if (S.answered && !S.reading) { S.reading = true; redraw(); } return; }
     var b = e.target.closest('button');
     if (!b) return;
     A.wake();
     if (dragged && e.detail && b.hasAttribute('data-call')) return;        /* the end of a swipe, not a tap */
     if (b.hasAttribute('data-lang')) { language(b.getAttribute('data-lang')); return; }
     if (b === mute) { muted = !muted; write('bc_play_mute', muted ? '1' : '0'); A.mute(muted); muteIcon(); return; }
+    if (b === camBtn) { viewing = (viewing + 1) % VIEWS.length; say(tr(VIEWS[viewing].name), 'mad'); return; }
     if (b === tuneBtn) {
       /* with all sound off, the note button brings both back */
       noMusic = muted ? false : !noMusic; write('bc_play_nomusic', noMusic ? '1' : '0');
@@ -763,15 +788,17 @@
     else if (act === 'start') start(); else if (act === 'brag') share(P.brag(S.brag, tr)); else if (act === 'next') next();
     else if (act === 'board') { if (S.mode === 'intro') week = P.week(new Date()); board(); }
     else if (act === 'home') intro(); else if (act === 'nick') nickname(); else if (act === 'join') join();
-    else if (act === 'reroll') { offer = B.nick(Math.random); $('nick').textContent = offer; }
+    else if (act === 'reroll') { offer = B.nick(Math.random); $('nick')[typing ? 'value' : 'textContent'] = offer; }
   });
+  app.addEventListener('input', function (e) { if (e.target.id === 'nick') offer = e.target.value; });
   document.addEventListener('keydown', function (e) {
+    if (e.target.tagName === 'INPUT') { if (e.key === 'Enter' && !e.isComposing) join(); return; }   /* typing is not a call */
     if (e.repeat) return;
     A.wake();
     var side = S.mode === 'ask' && S.q.type === 'side';
     var arrow = { ArrowLeft: side ? 'left' : 'fault', ArrowRight: side ? 'right' : 'ok', ArrowDown: 'out', ArrowUp: 'let' }[e.key];
     if (arrow) { e.preventDefault(); answer(arrow); }
-    else if (e.key === 'Enter' && !(e.target.closest && e.target.closest('button'))) { if (S.mode === 'reveal') next(); else if (S.mode !== 'ask') start(); }
+    else if (e.key === 'Enter' && !(e.target.closest && e.target.closest('button, a'))) { if (S.mode === 'reveal') next(); else if (S.mode !== 'ask') start(); }
   });
 
   if (!R) {
