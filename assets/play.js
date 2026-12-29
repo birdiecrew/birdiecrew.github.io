@@ -21,6 +21,8 @@
   /* ---- sound ---- */
   var muted = read('bc_play_mute') === '1', noMusic = read('bc_play_nomusic') === '1';
   A.setup(muted, noMusic);
+  var forced = P.ELEMENTS.indexOf(params.get('fx')) >= 0 ? params.get('fx') : null;   /* ?fx=fire: always that one, switched on */
+  var fxOff = !forced && read('bc_play_fx') !== '1';                                    /* effects are off until asked for */
   L.set(read('bc_play_lang'));                            /* Vietnamese unless English was chosen */
   /* the leaderboard's week: its number, and this phone's best and number of matches in it */
   var week = P.week(new Date()), kept = null;        /* kept: for a phone that will not let the page store anything */
@@ -59,11 +61,12 @@
     '<div class="g-name" hidden></div><div class="g-name" hidden></div><div class="g-name" hidden></div><div class="g-name" hidden></div>' +
     '<div class="g-say" id="say" hidden></div><div class="g-flash" id="flash" aria-hidden="true"></div><div class="g-float" id="float" aria-hidden="true"></div>' +
     '<div class="g-card" id="card"></div><button class="g-mute g-view" id="camera" type="button" hidden>🎥</button><button class="g-mute" id="mute" type="button"></button><button class="g-mute g-tune" id="tune" type="button">🎵</button>' +
+    '<div class="g-hint" id="hint" hidden></div><button class="g-mute g-fx" id="fx" type="button">✨</button>' +
     '<div class="g-lang" role="group" aria-label="Language"><button type="button" data-lang="en" lang="en">EN</button><button type="button" data-lang="vi" lang="vi">VN</button></div>';
   var $ = function (id) { return document.getElementById(id); };
   var card = $('card'), top_ = $('top'), toast = $('toast'), tag = $('tag'), mute = $('mute'), loupe = $('loupe');
   var tags = app.querySelectorAll('.g-name');
-  var speech = $('say'), flash = $('flash'), float_ = $('float'), tuneBtn = $('tune'), dark = $('dark'), camBtn = $('camera');
+  var speech = $('say'), flash = $('flash'), float_ = $('float'), tuneBtn = $('tune'), dark = $('dark'), camBtn = $('camera'), hint = $('hint'), fxBtn = $('fx');
   /* the camera button goes round these; the first is the game's own choice for each moment */
   var VIEWS = [{ name: 'Góc tự động' }, { name: 'Nhìn từ trên', p: [0, 15, 3.5], t: [0, 0, 0.2] }, { name: 'Nhìn từ bên sân', p: [8, 4.8, 4.5], t: [0, 0.4, -0.3] }], viewing = 0;
   /* start a CSS animation again from the beginning */
@@ -97,11 +100,15 @@
   }
   function muteIcon() { mute.textContent = muted ? '🔇' : '🔊'; tuneBtn.className = 'g-mute g-tune' + (muted || noMusic ? ' off' : ''); }
   muteIcon();
+  function fxIcon() { fxBtn.className = 'g-mute g-fx' + (fxOff ? ' off' : ''); fxBtn.setAttribute('aria-pressed', String(!fxOff)); }
+  fxIcon();
+  fxBtn.hidden = !!calm;                                  /* a phone that asks for less motion gets none to switch off */
   /* the words outside the card */
   function labels() {
     document.documentElement.lang = L.now;
     document.title = tr('VM Badminton | Cầu Khó Đỡ');
     mute.setAttribute('aria-label', tr('Âm thanh')); camBtn.setAttribute('aria-label', tr('Đổi góc nhìn')); tuneBtn.setAttribute('aria-label', tr('Nhạc')); tag.textContent = tr('1,15 m');
+    fxBtn.setAttribute('aria-label', tr('Hiệu ứng')); hint.textContent = tr('👆 Chạm để bật tiếng');
     loupe.firstChild.setAttribute('aria-label', tr('Xem lại'));
     Array.prototype.forEach.call(app.querySelectorAll('[data-lang]'), function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-lang') === L.now)); });
   }
@@ -185,6 +192,9 @@
     S.stage = q.type === 'line' ? P.stage(q.court, S.rnd) : null;
     S.wait = S.stage ? S.stage.land : sc ? S.lead + sc.wait : 0;     /* the call is made once the moment has been seen */
     S.replayAt = null; S.heard = 0;
+    /* what this card's shots carry, a change from the card before; "which side do you serve from?" has no shot */
+    S.power = S.stage || sc ? forced || P.element(S.element, Math.random) : null;
+    S.element = S.power || S.element;
     S.mode = 'ask';
     hud(); tune();
     bubble = null;
@@ -373,8 +383,81 @@
     var last = trail[trail.length - 1];
     if (last && Math.hypot(p[0] - last.p[0], p[1] - last.p[1], p[2] - last.p[2]) < 0.03) return;
     trail.push({ p: p.slice(), at: clock });
-    if (fever() && !calm) for (var i = 0; i < 2; i++) bits.push({ p: [p[0] + (Math.random() - 0.5) * 0.12, p[1] + (Math.random() - 0.5) * 0.12, p[2]],
+    if (fever() && !calm && !fxOff) for (var i = 0; i < 2; i++) bits.push({ p: [p[0] + (Math.random() - 0.5) * 0.12, p[1] + (Math.random() - 0.5) * 0.12, p[2]],
       v: [(Math.random() - 0.5) * 0.5, 0.6 + Math.random() * 0.6, 0], c: G.hex(Math.random() < 0.5 ? '#ff7a18' : '#ffd23f'), r: 0, life: 0.25 + Math.random() * 0.2, flame: true });
+  }
+
+  /* ---- a shot with something in it: a tail of fire, ice or lightning along the shuttle's own path ---- */
+  /* each element has three colours: the soft outside, the body, and the bright core */
+  var POWERS = R ? { fire: [G.hex('#ff3d0a'), G.hex('#ff9a1f'), G.hex('#fff3b0')], ice: [G.hex('#2b8cff'), G.hex('#86e1ff'), G.hex('#ffffff')], thunder: [G.hex('#6f3dff'), G.hex('#b9a0ff'), G.hex('#fffbd6')] } : {};
+  /* two soft brushes: a round one, and a strip that fades to both sides */
+  var DOT = R && R.texture(64, 64, function (g, w) {
+    var r = g.createRadialGradient(w / 2, w / 2, 1, w / 2, w / 2, w / 2);
+    r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.45, 'rgba(255,255,255,.45)'); r.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = r; g.fillRect(0, 0, w, w);
+  });
+  var BAND = R && R.texture(64, 64, function (g, w) {
+    var r = g.createLinearGradient(0, 0, w, 0);
+    r.addColorStop(0, 'rgba(255,255,255,0)'); r.addColorStop(0.35, 'rgba(255,255,255,.8)'); r.addColorStop(0.5, 'rgba(255,255,255,1)'); r.addColorStop(0.65, 'rgba(255,255,255,.8)'); r.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = r; g.fillRect(0, 0, w, w);
+  });
+  var TAIL = 0.55, LINKS = 22, shed = 0;                   /* seconds of flight the tail holds, and how many pieces make it */
+  function power() { return S.power && !fxOff && !calm ? S.power : null; }
+  function zoom() { return S.stage ? 1.5 : 1; }           /* a line call is watched from the far end of the hall */
+  /* a flat strip from a to b, turned to face the camera */
+  function strip(a, b, width, color, alpha) {
+    var x = b[0] - a[0], y = b[1] - a[1], z = b[2] - a[2], len = Math.hypot(x, y, z);
+    if (len < 0.004 || len > 2.5) return;
+    var u = cam.p[0] - a[0], v = cam.p[1] - a[1], w = cam.p[2] - a[2];
+    var sx = y * w - z * v, sy = z * u - x * w, sz = x * v - y * u, k = width / (Math.hypot(sx, sy, sz) || 1);
+    R.draw('wall', new Float32Array([sx * k, sy * k, sz * k, 0, x, y, z, 0, 0, 0, 1, 0, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, 1]), color, { tex: BAND, flat: 1, alpha: alpha });
+  }
+  /* a soft round light facing the camera */
+  function halo(p, r, color, alpha) {
+    var u = cam.p[0] - p[0], v = cam.p[1] - p[1], w = cam.p[2] - p[2];
+    R.draw('wall', G.M(p[0], p[1], p[2], r * 2, r * 2, 1, Math.atan2(u, w), -Math.atan2(v, Math.hypot(u, w))), color, { tex: DOT, flat: 1, alpha: alpha });
+  }
+  /* `pos(x)` is where the shuttle was at time x; the tail is what it has just flown through, so it runs out by itself */
+  function comet(pos, now) {
+    var kind = power();
+    if (!kind) return;
+    var c = POWERS[kind], z = zoom(), pts = [], i;
+    for (i = 0; i <= LINKS; i++) pts.push(pos(now - TAIL * i / LINKS));
+    var head = pts[0], last = pts[LINKS];
+    if (Math.hypot(head[0] - last[0], head[1] - last[1], head[2] - last[2]) < 0.08) return;
+    /* the light round the shuttle sits a little behind it, so the shuttle itself stays sharp */
+    var away = [head[0] - cam.p[0], head[1] - cam.p[1], head[2] - cam.p[2]], far = Math.hypot(away[0], away[1], away[2]) || 1;
+    halo([head[0] + away[0] / far * 0.2, head[1] + away[1] / far * 0.2, head[2] + away[2] / far * 0.2], Math.min(0.7 * z, 0.15 + head[1]), c[1], 0.85);   /* smaller near the floor, which would cut it flat */
+    for (i = 0; i < LINKS; i++) {
+      var thin = 1 - i / LINKS, flame = kind === 'fire' ? 1 + 0.3 * Math.sin(i * 1.8 - clock * 24) : 1;
+      strip(pts[i], pts[i + 1], 0.95 * z * thin * flame, c[0], 0.75 * thin);
+      strip(pts[i], pts[i + 1], 0.55 * z * thin * flame, c[1], 0.95 * thin);
+      strip(pts[i], pts[i + 1], 0.18 * z * thin, c[2], Math.min(1, 1.4 * thin));
+    }
+    if (kind === 'fire') [0, Math.PI].forEach(function (turn) {
+      /* two licks of flame that wave out from the body and back */
+      var lick = function (n) {
+        var w = Math.sin(n * 0.8 - clock * 19 + turn) * 0.34 * z * n / LINKS;
+        return [pts[n][0] + w, pts[n][1] + Math.abs(w) * 0.6, pts[n][2]];
+      };
+      for (var n = 1; n < LINKS - 2; n++) strip(lick(n), lick(n + 1), 0.24 * z * (1 - n / LINKS), c[turn ? 1 : 0], 0.85 * (1 - n / LINKS));
+    });
+    if (kind === 'thunder') {
+      /* a jagged bolt woven through the tail; it takes a new shape sixteen times a second */
+      var tick = Math.floor(clock * 16), from = head;
+      var off = function (n) { var r = Math.sin(n * 127.1 + tick * 311.7) * 43758.5453; return (r - Math.floor(r) - 0.5) * 0.55 * z; };
+      for (i = 2; i <= LINKS; i += 2) {
+        var to = [pts[i][0] + off(i), pts[i][1] + off(i + 40), pts[i][2] + off(i + 80)];
+        strip(from, to, 0.2 * z, c[1], 0.7); strip(from, to, 0.07 * z, c[2], 1);
+        from = to;
+      }
+    }
+    if (clock - shed < 0.02) return;
+    shed = clock;                                           /* a spark left behind, at the same rate on any screen */
+    var at = pts[1 + Math.floor(Math.random() * LINKS * 0.6)];
+    bits.push({ p: [at[0] + (Math.random() - 0.5) * 0.3 * z, at[1] + (Math.random() - 0.5) * 0.3 * z, at[2] + (Math.random() - 0.5) * 0.3 * z],
+      v: kind === 'fire' ? [(Math.random() - 0.5) * 0.4, 0.5 + Math.random() * 0.5, 0] : kind === 'ice' ? [(Math.random() - 0.5) * 0.3, -0.35, 0] : [(Math.random() - 0.5) * 1.6, (Math.random() - 0.5) * 1.6, 0],
+      c: c[Math.random() < 0.5 ? 1 : 2], life: 0.3 + Math.random() * 0.2, power: kind, z: z });
   }
 
   /* ---- one frame ---- */
@@ -391,7 +474,7 @@
 
   function frame(dt) {
     var q = S.q, mode = S.mode, want, i;
-    var g = { x: goose.x, z: goose.z, hop: 0, lean: 0, flap: 0 }, netShake = 0, inPlay = mode === 'ask' || mode === 'reveal';
+    var g = { x: goose.x, z: goose.z, hop: 0, lean: 0, flap: 0 }, netShake = 0, netPush = null, inPlay = mode === 'ask' || mode === 'reveal';
     var fault = inPlay && q.type === 'scene', call = inPlay && q.type === 'line', side = inPlay && q.type === 'side';
     var sceneSay = null;                                     /* anything said in an acted moment */
     var marks = [], shuttleAt = null;                        /* whose names to show, and where the shuttle is */
@@ -405,12 +488,13 @@
     };
     cheer = Math.max(0, cheer - dt); shake = Math.max(0, shake - dt); punch = Math.max(0, punch - dt * 2.2);
     var hot = fever(), look_ = MOODS[(mode === 'ask' || mode === 'reveal') ? level() - 1 : 0];
-    var mood = { mat: look_.mat, edge: look_.edge, wall: look_.wall, party: hot && !calm ? 1 : 0 };
+    var mood = { mat: look_.mat, edge: look_.edge, wall: look_.wall, party: hot && !calm && !fxOff ? 1 : 0 };
     if (hot) {
       cheer = Math.max(cheer, 0.6);
-      if (!calm) mood.wall = [1 + 0.35 * Math.sin(clock * 5), 1 + 0.35 * Math.sin(clock * 5 + 2.1), 1 + 0.35 * Math.sin(clock * 5 + 4.2)];
+      if (!calm && !fxOff) mood.wall = [1 + 0.35 * Math.sin(clock * 5), 1 + 0.35 * Math.sin(clock * 5 + 2.1), 1 + 0.35 * Math.sin(clock * 5 + 4.2)];
     }
-    app.classList.toggle('fever', hot);
+    app.classList.toggle('fever', hot && !fxOff);
+    hint.hidden = !(mode === 'intro' && A.blocked());
     var dress = function (o) {
       var l = mode === 'ask' || mode === 'reveal' ? level() : 1;
       if (!o.rival) { o.shades = l === 2 || l === 4; o.crown = l >= 3 && !o.lady; o.cape = l >= 4; }
@@ -435,7 +519,7 @@
       var v = sc.view;                                       /* from the side, so the net and the heights can be judged */
       var across = sc.other || (lead ? sc.foe || V.WAIT : null), turn = sc.turn !== undefined ? sc.turn : lead ? -2 : 0;
       if (across) v = [v[0], (sc.z + across.z) / 2, lead && !sc.other && !sc.foe ? Math.max(6.4, v[2] * 1.1) : v[2]];   /* two geese in the picture: look between them */
-      want = { p: [sc.x + v[2], v[0] + 0.8, v[1] + v[2] * 0.08 + turn], t: [sc.x + 0.3, v[0], v[1]] };
+      want = { p: [sc.x + v[2], v[0] + 0.8 + (sc.up || 0), v[1] + v[2] * 0.08 + turn], t: [sc.x + 0.3, v[0], v[1]] };
       var wide = { p: [4.6, 5.1, -10.6], t: [-0.1, 0.7, 0] };   /* from behind the goose, so both ends are in the picture, on a phone too */
       if (sc.wide) want = wide;
       if (sc.cam) want = sc.cam;
@@ -466,6 +550,12 @@
         /* carried: the strings turn up and the shuttle sits in them, cork down */
         if (sc.carry && t > sc.carry[0] && t < sc.carry[1]) { dir = [0, -1, 0]; g.face = [0, 1, 0]; }
         G.shuttle(R, now.s, dir, 1.15); G.shadow(R, now.s[0], now.s[2], 0.14, 0.35); shuttleAt = now.s;
+        var end = lead + (sc.loop || LOOP), tau = clock - (S.replayAt === null ? S.t0 : S.replayAt);
+        /* not while the picture is held on the fault after the call */
+        if (power() && Math.abs(T - Math.min(tau, end)) < 0.001) comet(function (x) {
+          var y = Math.max(0, Math.min(end, x));
+          return (y < lead ? V.leadAt(sc, y) : sceneAt(sc, y - lead)).s;
+        }, tau);
       }
       for (i = 0; i < sc.hits.length; i++) burst(sceneAt(sc, sc.hits[i]).s, t - sc.hits[i], q.scene === 'netTouch' ? [0.72, 1.48, 0] : null);
       if (sc.shakeFrom && t > sc.shakeFrom && t < sc.shakeFrom + 0.6) netShake = 1 - (t - sc.shakeFrom) / 0.6;
@@ -513,6 +603,7 @@
         [-2.6, -1.25, 0.1].forEach(function (z) { R.draw('box', G.M(sc.x + 0.3, 3.6, z, 3.4, 0.16, 0.22), G.colors.steel); });
         [-1.2, 1.8].forEach(function (x) { R.draw('box', G.M(x, 3.7, -1.25, 0.14, 0.12, 3.2), G.colors.steel); });
       }
+      if (sc.extra === 'netBody') netPush = { x: sc.x, z: g.z };
       if (sc.extra === 'netBody') burst([sc.x + 0.45, 0.8, 0], t - 1.5);
       if (sc.extra === 'post') burst([3.09, 1.4, 0], t - 1.7);
       if (sc.extra === 'netTap') burst([0.72, 1.48, 0], t - 2.6);
@@ -542,13 +633,18 @@
         if (seg) {
           var k = (t2 - seg.t0) / (seg.t1 - seg.t0);
           p = flight(seg.from, seg.to, k, seg.high); ahead = flight(seg.from, seg.to, k + 0.03, seg.high);
-          streak(p);
+          if (!power()) streak(p);                                        /* a charged shot has its own tail */
           burst(seg.from, t2 - seg.t0);
         }
         G.shuttle(R, p, [ahead[0] - p[0], ahead[1] - p[1], ahead[2] - p[2]], 1.6);
         G.shadow(R, p[0], p[2], 0.18, 0.3);
         shuttleAt = p;
       }
+      st.segs.forEach(function (sg) {
+        if (t2 > sg.t0 && t2 < sg.t1 + TAIL) comet(function (x) {
+          return flight(sg.from, sg.to, (Math.max(sg.t0, Math.min(sg.t1, x)) - sg.t0) / (sg.t1 - sg.t0), sg.high);
+        }, sg === st.segs[st.segs.length - 1] && t2 > sg.t1 ? sg.t1 + (t2 - sg.t1) * 3 : t2);      /* at the landing it dies fast: the line has to be seen */
+      });
       if (down) {
         if (!S.beeped) { S.beeped = true; sfx.land(); card.classList.remove('waiting'); }
         /* the exact spot, then the shuttle lying beside it so it never hides the line */
@@ -634,10 +730,19 @@
 
     for (i = bits.length - 1; i >= 0; i--) {
       var b = bits[i];
-      b.life -= dt; b.v[1] -= (b.flame ? 0 : b.feather ? 3.5 : 6) * dt;
+      b.life -= dt; b.v[1] -= (b.flame || b.power ? 0 : b.feather ? 3.5 : 6) * dt;
       if (b.feather) { b.v[0] *= 1 - dt * 1.5; b.v[2] *= 1 - dt * 1.5; if (b.v[1] < -0.5) b.v[1] = -0.5; b.p[0] += Math.sin(clock * 5 + b.r) * dt * 0.35; }
       for (var j = 0; j < 3; j++) b.p[j] += b.v[j] * dt * (j === 1 && b.v[1] < 0 && !b.feather ? 0.35 : 1);
       if (b.life <= 0 || b.p[1] < 0) bits.splice(i, 1);
+      else if (b.power) {
+        var fade = Math.min(1, b.life * 4), pr = 0.07 * b.z;
+        if (b.power !== 'ice') halo(b.p, pr, b.c, fade);
+        else {                                              /* ice twinkles: a small four-pointed star */
+          var arm = pr * 1.4 * (0.6 + 0.4 * Math.sin(clock * 30 + b.life * 50));
+          strip([b.p[0] - arm, b.p[1], b.p[2]], [b.p[0] + arm, b.p[1], b.p[2]], 0.035 * b.z, b.c, fade);
+          strip([b.p[0], b.p[1] - arm, b.p[2]], [b.p[0], b.p[1] + arm, b.p[2]], 0.035 * b.z, b.c, fade);
+        }
+      }
       else if (b.flame) { var fr = 0.03 + b.life * 0.18; R.draw('sphere', G.M(b.p[0], b.p[1], b.p[2], fr, fr, fr), b.c, { flat: 1, add: 1, alpha: Math.min(0.9, b.life * 3) }); }
       else if (b.feather) R.draw('sphere', G.M(b.p[0], b.p[1], b.p[2], 0.035, 0.008, 0.11, b.r + clock * 2, Math.sin(clock * 5 + b.r) * 0.6), b.c, { ink: 0.005 });
       else R.draw('box', G.M(b.p[0], b.p[1], b.p[2], 0.09, 0.015, 0.06, b.r + clock * 4, b.r + clock * 7), b.c, { flat: 1 });
@@ -648,7 +753,7 @@
       if (age > 0.12) R.draw('sphere', G.M(q2[0], q2[1], q2[2], 0.09 * (1 - age), 0.09 * (1 - age), 0.09 * (1 - age)), [1, 0.95, 0.7], { flat: 1, alpha: 0.6 * (1 - age) });
     }
 
-    G.court(R, P, tex, clock, cheer, netShake, mood);
+    G.court(R, P, tex, clock, cheer, netShake, mood, netPush);
 
     /* a new goose gets its close-up */
     if (S.showoff && mode === 'reveal') {
@@ -722,10 +827,10 @@
   /* a little star where something is struck */
   function burst(p, age, where) {
     if (age < 0 || age > 0.45) return;
-    var at = where || p, r = 0.09 + age * 0.9;
+    var at = where || p, kind = power(), r = (0.09 + age * 0.9) * (kind ? 1.2 : 1);
     for (var i = 0; i < 8; i++) {
       var a = i * Math.PI / 4, d = [0, Math.sin(a), Math.cos(a)];
-      R.draw('tube', G.between([at[0], at[1] + d[1] * r * 0.5, at[2] + d[2] * r * 0.5], [at[0], at[1] + d[1] * r, at[2] + d[2] * r], 0.02), G.colors.yellow, { flat: 1 });
+      R.draw('tube', G.between([at[0], at[1] + d[1] * r * 0.5, at[2] + d[2] * r * 0.5], [at[0], at[1] + d[1] * r, at[2] + d[2] * r], 0.02), kind ? POWERS[kind][1 + i % 2] : G.colors.yellow, { flat: 1 });
     }
   }
 
@@ -741,11 +846,13 @@
     card.style.transform = 'translate(' + dx + 'px, ' + dy * 0.5 + 'px) rotate(' + dx / 34 + 'deg)';
     var stamp = $('stamp'), way = swiped();
     if (!stamp) return;
-    stamp.textContent = way ? tr(NAMES[way]) : '';
-    stamp.className = 'g-stamp ' + (way || '');
+    var word = way ? tr(NAMES[way]) : '';
+    if (stamp.textContent !== word) { stamp.textContent = word; stamp.className = 'g-stamp ' + (way || ''); }   /* writing it at every move costs a repaint */
     stamp.style.opacity = way ? Math.max(0, Math.min(1, Math.max(Math.abs(dx), Math.abs(dy)) / 70)) : 0;
   }
+  var held = false;                                       /* was sound still held back when this press began? */
   document.addEventListener('pointerdown', function (e) {
+    held = A.blocked();
     A.wake();
     dragged = false;
     var b = e.target.closest('button');
@@ -764,9 +871,14 @@
     if (!cancelled && S.mode === 'ask' && Math.max(Math.abs(dx), Math.abs(dy)) > Math.min(100, card.offsetWidth * 0.22)) { var way = swiped(); if (way) { sfx.swoosh(); answer(way); } }
     if (S.mode === 'ask') { card.classList.add('back'); dx = 0; dy = 0; paint(); }
   }
-  document.addEventListener('pointerup', function () { up(false); });
+  /* a browser lets sound start only on what it counts as a press: the button going down for a mouse, the finger lifting on a phone */
+  document.addEventListener('pointerup', function () { A.wake(); up(false); });
+  document.addEventListener('touchend', function () { A.wake(); });
   document.addEventListener('pointercancel', function () { up(true); });
   app.addEventListener('click', function (e) {
+    /* the answer takes the place of the answer buttons, so a tap meant for one can land just after the time is up:
+       for a moment it neither opens the Law nor passes the answer by (the keyboard is not held back) */
+    if (S.mode === 'reveal' && e.detail && clock - S.at < 0.6 && e.target.closest('.g-law, [data-act="next"]')) { e.preventDefault(); return; }
     /* reading the Law: the match waits, and a right answer gets its own way on */
     if (e.target.closest('.g-law') && S.mode === 'reveal') { if (S.answered && !S.reading) { S.reading = true; redraw(); } return; }
     var b = e.target.closest('button');
@@ -774,7 +886,10 @@
     A.wake();
     if (dragged && e.detail && b.hasAttribute('data-call')) return;        /* the end of a swipe, not a tap */
     if (b.hasAttribute('data-lang')) { language(b.getAttribute('data-lang')); return; }
+    /* the press that lets the sound out must not switch it off again */
+    if (held && e.detail && !muted && (b === mute || b === tuneBtn && !noMusic)) return;
     if (b === mute) { muted = !muted; write('bc_play_mute', muted ? '1' : '0'); A.mute(muted); muteIcon(); return; }
+    if (b === fxBtn) { fxOff = !fxOff; write('bc_play_fx', fxOff ? '0' : '1'); fxIcon(); return; }
     if (b === camBtn) { viewing = (viewing + 1) % VIEWS.length; say(tr(VIEWS[viewing].name), 'mad'); return; }
     if (b === tuneBtn) {
       /* with all sound off, the note button brings both back */
@@ -809,13 +924,16 @@
     return;
   }
   intro();
-  var last = null, pace = 1 / 60, seen = 0;
+  A.wake();                                               /* music on the start screen at once, where the browser allows it */
+  var last = null, pace = 1 / 60, seen = 0, owed = 0, skipped = 0;
   requestAnimationFrame(function loop(ms) {
     var dt = last === null ? 0 : Math.min(0.05, (ms - last) / 1000);   /* time away from the page does not count */
     /* a phone that cannot keep up stops drawing cast shadows */
     if (dt > 0 && !document.hidden) { pace += (dt - pace) * 0.05; if (++seen > 120 && pace > 0.031) R.shadows = false; }
-    last = ms; clock += dt;
-    frame(dt);
+    last = ms; clock += dt; owed += dt;
+    /* while a finger is dragging the card, the court is drawn every third time only: the drawing is what holds a phone up,
+       and the card can only follow the finger as fast as the page gets to it */
+    if (!(swiping && dragged && S.mode === 'ask' && ++skipped % 3)) { frame(owed); owed = 0; }
     requestAnimationFrame(loop);
   });
 })();

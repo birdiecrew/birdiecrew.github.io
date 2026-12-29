@@ -1,5 +1,5 @@
 /* The game's music and sound effects, all made on the spot: no audio files, nothing downloaded.
-   Browsers only allow sound after a touch, so nothing starts before wake(). */
+   Most browsers only allow sound after a touch or a click: until then wake() leaves it waiting. */
 (function (root) {
   var A = {};
 
@@ -16,6 +16,8 @@
   var muted = false, musicOff = false;
 
   A.setup = function (isMuted, noMusic) { muted = !!isMuted; musicOff = !!noMusic; };
+  /* sound is wanted and could be had, but the browser is still holding it back */
+  A.blocked = function () { return !muted && !!(root.AudioContext || root.webkitAudioContext) && (!ctx || ctx.state !== 'running'); };
   A.wake = function () {
     if (muted) return;
     if (!ctx) {

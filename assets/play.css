@@ -16,7 +16,13 @@ body { overflow: hidden; background: #171c33; font-family: Arial, Roboto, sans-s
 .g-mute { position: absolute; top: calc(50px + env(safe-area-inset-top)); left: 10px; width: 40px; height: 40px; border: 0; border-radius: 50%; background: rgba(0, 0, 0, .35); font-size: 1.1rem; }
 .g-tune { top: calc(96px + env(safe-area-inset-top)); }
 .g-tune.off { opacity: .4; filter: grayscale(1); }
-.g-view { top: calc(190px + env(safe-area-inset-top)); }
+.g-fx { top: calc(190px + env(safe-area-inset-top)); }
+.g-fx[hidden] { display: none; }
+.g-fx.off { opacity: .4; filter: grayscale(1); }
+.g-view { top: calc(236px + env(safe-area-inset-top)); }
+.g-hint { position: absolute; top: calc(14px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); background: #ffc21f; color: #1d1d22; border-radius: 20px; padding: 7px 14px; font-weight: 700; white-space: nowrap; pointer-events: none; animation: g-nudge .8s ease-in-out infinite alternate; }
+.g-hint[hidden] { display: none; }
+@keyframes g-nudge { to { transform: translateX(-50%) scale(1.08); } }
 .g-view[hidden] { display: none; }
 .g-lang { position: absolute; top: calc(142px + env(safe-area-inset-top)); left: 10px; display: flex; padding: 3px; border-radius: 20px; background: rgba(0, 0, 0, .35); }
 .g-lang button { min-width: 34px; height: 34px; padding: 0 4px; border: 0; border-radius: 17px; background: none; color: #fff; font: 700 .8rem Arial, Roboto, sans-serif; }
@@ -82,7 +88,7 @@ body { overflow: hidden; background: #171c33; font-family: Arial, Roboto, sans-s
 .g-btn.left, .g-btn.right { background: #1d1d22; }
 .g-keys { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 8px 0; }
 .g-keys span { color: #fff; border-radius: 9px; padding: 5px 0; font-weight: 700; font-size: .95rem; }
-.g-card.ask { touch-action: none; }
+.g-card.ask { touch-action: none; will-change: transform; }   /* dragged: kept on its own layer */
 .g-btn.go { grid-column: 1 / -1; background: #1d1d22; }
 .g-btn.go.gold { background: #ffc21f; color: #1d1d22; }
 .g-card.miss .g-btn.go { background: #fff; color: #1d1d22; }
@@ -121,4 +127,4 @@ input.g-nick { width: 100%; box-sizing: border-box; padding: 6px 10px; border: 3
   .g-toast { right: 364px; }
 }
 @media (max-height: 640px) { .g-pic { font-size: 2rem; } .g-q { font-size: 1.1rem; margin: 4px 0 7px; } .g-btn { min-height: 48px; } }
-@media (prefers-reduced-motion: reduce) { .g-play.fever::before, .g-play.fever .g-score, .g-float.show { animation: none; } .g-card.back { transition: none; } .g-toast.show { animation: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .g-play.fever::before, .g-play.fever .g-score, .g-float.show { animation: none; } .g-card.back { transition: none; } .g-toast.show { animation: none; opacity: 1; } .g-hint { animation: none; } }

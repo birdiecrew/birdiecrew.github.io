@@ -264,6 +264,19 @@
       gl.bindBuffer(gl.ARRAY_BUFFER, m.v); gl.bufferData(gl.ARRAY_BUFFER, v, gl.DYNAMIC_DRAW);
       R.draw(m, M(0, 0, 0, 1, 1, 1), color, o);
     };
+    /* an upright sheet across the court, `deep(x, y)` saying how far each point of it is pushed */
+    R.sheet = function (width, y0, y1, deep, color, o) {
+      var cols = 48, rows = 6, v = new Float32Array((rows + 1) * (cols + 1) * 8);
+      for (var r = 0; r <= rows; r++) for (var c = 0; c <= cols; c++) {
+        var x = (c / cols - 0.5) * width, y = y1 + (y0 - y1) * r / rows;
+        v.set([x, y, deep(x, y), 0, 0, 1, c / cols, r / rows], (r * (cols + 1) + c) * 8);
+      }
+      if (used === pool.length) pool.push({ v: gl.createBuffer() });
+      var m = pool[used++], st = strip(rows, cols);
+      m.i = st.i; m.count = st.count;
+      gl.bindBuffer(gl.ARRAY_BUFFER, m.v); gl.bufferData(gl.ARRAY_BUFFER, v, gl.DYNAMIC_DRAW);
+      R.draw(m, M(0, 0, 0, 1, 1, 1), color, o);
+    };
     function meshOf(shape) { return typeof shape === 'string' ? R.meshes[shape] : shape; }
     /* queue one shape; see-through ones are drawn last. R.ink outlines what is queued while it is set */
     R.draw = function (shape, matrix, color, o) {
@@ -445,7 +458,7 @@
   var WHITE = [1, 1, 1];
   /* the hall and the court. P is the card geometry, so the lines drawn are the lines judged */
   /* mood: { mat, edge, wall } colours for the goose's level, and party (0 to 1) for the disco lights */
-  G.court = function (R, P, tex, t, cheer, netShake, mood) {
+  G.court = function (R, P, tex, t, cheer, netShake, mood, push) {
     var wallTint = mood.wall;
     R.draw('plane', M(0, -0.02, 0, 18, 1, 24), WHITE, { tex: tex.floor, receive: 1 });
     R.draw('plane', M(0, -0.008, 0, 7.1, 1, 14.4), mood.edge, { tex: tex.mat, receive: 1 });
@@ -458,8 +471,20 @@
     });
     /* net and posts: always the whole width, from the side too */
     var shake = netShake ? Math.sin(t * 38) * 0.05 * netShake : 0;
+    if (push) {
+      /* a goose leans on the net: it bows with the goose, deepest at the cord, where the head is */
+      var bowed = function (x, y) {
+        var k = Math.max(0, Math.min(1, (Math.abs(x - push.x) - 0.3) / 1.1)), high = Math.max(0, Math.min(1, (y - 1.08) / 0.12));
+        return shake + Math.max(0, push.z + 0.57 + 0.36 * high) * (1 - k * k * (3 - 2 * k));
+      };
+      R.sheet(P.WIDTH, 0.77, 1.53, bowed, WHITE, { tex: tex.net, flat: 1, see: 1 });
+      var cord = [], thin = [];
+      for (var n = 0; n <= 32; n++) { var cx = (n / 32 - 0.5) * P.WIDTH; cord.push([cx, 1.525, bowed(cx, 1.525)]); thin.push([0.0275, 0.0125]); }
+      R.loft(cord, thin, C.white, { flat: 1, side: [0, 1, 0] });
+    } else {
     R.draw('wall', M(0, 1.15, shake, P.WIDTH, 0.76, 1), WHITE, { tex: tex.net, flat: 1, see: 1 });
     R.draw('box', M(0, 1.525, shake, P.WIDTH, 0.055, 0.025), C.white, { flat: 1 });
+    }
     [-hw - 0.04, hw + 0.04].forEach(function (x) {
       R.draw('tube', M(x, 0.775, 0, 0.045, 1.55, 0.045), C.steel);
       R.draw('sphere', M(x, 1.56, 0, 0.072, 0.072, 0.072), C.red, { ink: 0.01 });
@@ -569,6 +594,8 @@
     var hand = turn(o.hand), head = turn(o.head), look = turn(o.look);
     /* the body goes with the stroke: it leans and rises after the racket hand */
     var bend = hand ? [(hand[0] - x - 0.55) * 0.17, (hand[1] - h - 0.95) * 0.08, (hand[2] - z - 0.2) * 0.22] : [0, 0, 0];
+    /* at the net a goose stays upright: leaning after its racket would put its head in the mesh */
+    var toNet = o.away ? z : -z; if (toNet > 0 && Math.abs(x) < 3.4 && bend[2] > 0) bend[2] *= Math.max(0, Math.min(1, (toNet - 1.2) / 0.4));
     var breathe = 1 + Math.sin(t * 3) * 0.012;
     if (o.away) R.about = [x, z];
     /* a point of the body, tipped over sideways about the feet; w is how much it follows the stroke */
@@ -671,16 +698,22 @@
       var br = hp(0, 0.06, 0.249);
       R.draw('box', M(br[0], br[1], br[2], 0.07, 0.018, 0.015, yaw, pitch), C.black, { flat: 1 });
     }
-    /* wings: smooth and bending, each outlined as its own limb */
+    /* wings: smooth and bending, one shape with the body: outlined together, so no line shows where a wing grows out */
     var flap = o.flap || 0, hold = o.hold ? turn(o.hold) : null, holdK = hold ? (o.holdK === undefined ? 1 : o.holdK) : 0;
     var join = function (a, b, k) { return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]; };
     /* a wing that reaches from the shoulder to a point, with the elbow out and low */
-    var reach = function (shoulder, to, out, col, ahead, lift) {
+    var reach = function (shoulder, to, out, ahead, lift) {
       var elbow = join(shoulder, to, 0.52); elbow[0] += out * (0.13 + (lift || 0)); elbow[1] += (lift || 0) - 0.11; elbow[2] += ahead === undefined ? -0.05 : ahead;
-      R.loft([shoulder, elbow, join(elbow, to, 0.72), to], [[0.12, 0.15], [0.085, 0.1], [0.06, 0.068], [0.038, 0.042]], col, { side: [0, 0, 1] });
+      var root = join(shoulder, at(0, 0.72, 0.05), 0.55);       /* it starts inside the body: there is no end to see */
+      R.loft([root, shoulder, elbow, join(elbow, to, 0.72), to], [[0.02, 0.02], [0.14, 0.17], [0.09, 0.11], [0.06, 0.068], [0.038, 0.042]], coat, { side: [0, 0, 1] });
     };
-    R.part([x, 0.8, z]);
+    /* the racket wing */
+    var rest = at(0.62, 0.85, 0.2);
+    hand = hand || [rest[0], rest[1] + Math.sin(t * 3) * 0.012, rest[2]];
+    head = head || at(0.84, 1.32, 0.32);
+    reach(at(0.28, 0.86, 0.12, 0.2), hand, 1, undefined, o.elbow);   /* elbow: raised and out, as for a backhand */
     if (o.wave > 0.02) {
+      R.part([x, 0.8, z]);                                            /* the raised wing has to be seen against the head */
       /* "not ready": the wing is raised clear of the head, broad and open, its feathers spread like a hand. o.wave is how far up, 0 to 1 */
       var up = o.wave, sway = Math.sin(t * 5) * 0.045 * up;
       var lift = function (dx, dy, dz, px, py, pz) { return at(dx + (px - dx) * up, dy + (py - dy) * up, dz + (pz - dz) * up); };
@@ -700,7 +733,7 @@
       var shoulder = at(-0.24, 0.86, 0.3, 0.2), side = norm([shoulder[0] - top[0], 0, shoulder[2] - top[2] + 0.001]);
       var wrist = [top[0] + side[0] * (rim + 0.06), top[1] + 0.05, top[2] + side[2] * (rim + 0.06)];
       var now = join(at(-0.4, 0.74, -0.2), wrist, holdK), off = [now[0] - wrist[0], now[1] - wrist[1], now[2] - wrist[2]];
-      reach(shoulder, now, -1, shade, 0.2);
+      reach(shoulder, now, -1, 0.2);
       [-2.3, -0.85, 0.85, 2.3].forEach(function (a) {
         var dx = side[0] * Math.cos(a) - side[2] * Math.sin(a), dz = side[0] * Math.sin(a) + side[2] * Math.cos(a);
         var p = function (far, up) { return [top[0] + off[0] + dx * far, top[1] + off[1] + up, top[2] + off[2] + dz * far]; };
@@ -710,18 +743,12 @@
       /* folded along the body, or beating */
       var wing = function (px, py, pz, far) { return at(px - flap * 0.5 * far, py + flap * 0.36 * far, pz + flap * 0.24 * far); };
       R.loft([wing(-0.28, 0.87, 0.22, 0), wing(-0.43, 0.81, 0.04, 0.35), wing(-0.45, 0.75, -0.24, 0.65), wing(-0.37, 0.76, -0.47, 0.85), wing(-0.27, 0.86, -0.66, 1)],
-        [[0.03, 0.04], [0.085, 0.18], [0.07, 0.14 + flap * 0.04], [0.045, 0.075 + flap * 0.05], [0.008 + flap * 0.016, 0.008 + flap * 0.03]], shade);
+        [[0.03, 0.04], [0.085, 0.18], [0.07, 0.14 + flap * 0.04], [0.045, 0.075 + flap * 0.05], [0.008 + flap * 0.016, 0.008 + flap * 0.03]], coat);
       [0, 1].forEach(function (k) {
         R.loft([wing(-0.45, 0.72 - k * 0.07, -0.16, 0.6), wing(-0.42, 0.7 - k * 0.075, -0.42 - k * 0.03, 0.85), wing(-0.32, 0.72 - k * 0.07, -0.6 - k * 0.03, 1)],
           [[0.04, 0.045], [0.03, 0.034], [0.006, 0.006]], k ? coat : shade);
       });
     }
-    /* the racket wing */
-    var rest = at(0.62, 0.85, 0.2);
-    hand = hand || [rest[0], rest[1] + Math.sin(t * 3) * 0.012, rest[2]];
-    head = head || at(0.84, 1.32, 0.32);
-    R.part([x, 0.8, z]);
-    reach(at(0.28, 0.86, 0.12, 0.2), hand, 1, shade, undefined, o.elbow);   /* elbow: raised and out, as for a backhand */
     R.part([x, 0.8, z]);
     racket(R, tex, hand, head, o.face && turn([x + o.face[0], o.face[1], z + o.face[2]]).map(function (v, i) { return v - [x, 0, z][i]; }));
     grip(R, hand, norm(sub(head, hand)), coat);
