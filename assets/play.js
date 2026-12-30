@@ -502,7 +502,6 @@
     hint.hidden = !(mode === 'intro' && A.blocked());
     /* between matches only, never over a question, and not where the card has covered the button */
     tip.hidden = !(tipping && fxOff && !calm && (mode === 'intro' || mode === 'over') && card.offsetTop > fxBtn.offsetTop + fxBtn.offsetHeight);
-    fxBtn.classList.toggle('told', !tip.hidden);
     if (!tip.hidden && !told) { told = true; write('bc_play_fxtip', String(tips + 1)); }
     var dress = function (o) {
       var l = mode === 'ask' || mode === 'reveal' ? level() : 1;
