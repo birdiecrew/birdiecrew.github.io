@@ -91,6 +91,8 @@
       placed.push(p);
       el.hidden = p[0] > card.offsetLeft && p[1] > card.offsetTop;            /* never on top of the buttons */
       el.textContent = m.name || S.cast[m.who].n;
+      var half = el.offsetWidth / 2, tall = el.offsetHeight;                    /* clear of the buttons down the left */
+      [mute, tuneBtn, app.querySelector('.g-lang'), fxBtn, camBtn].forEach(function (b) { if (!b.hidden && p[0] - half < b.offsetLeft + b.offsetWidth && p[1] > b.offsetTop && p[1] - tall < b.offsetTop + b.offsetHeight) p[0] = b.offsetLeft + b.offsetWidth + 6 + half; });
       el.style.left = p[0] + 'px'; el.style.top = p[1] + 'px';
       /* anything being said right there goes above the red name, its own words or its partner's */
       if (m.blame && words && Math.abs(parseFloat(speech.style.left) - p[0]) < 70 && Math.abs(parseFloat(speech.style.top) - p[1]) < 30) speech.style.top = (p[1] - 30) + 'px';
@@ -568,6 +570,7 @@
         /* the goose across the net: it serves or returns, swings through the shuttle, or holds up a wing */
         var foe = V.foeAt(sc, T, lead), o2 = { x: foe.x, z: foe.z, head: foe.r, hand: foe.h, away: true, rival: true, t: clock + 0.7 };
         if (sc.other && sc.other.wave) o2.wave = ease((t - sc.other.wave[0]) / 0.45) * (1 - ease((t - sc.other.wave[1]) / 0.35));
+        if (sc.watch && t > sc.watch) o2.look = [sc.x, 1.5, sc.z];              /* eyes on who is in its way */
         if (sc.coach && t > 1.2) o2.look = [sc.coach.x, 1.6, sc.coach.z];                /* turns to the noise */
         if (sc.chick && t > 1.4) o2.look = [chickAt(sc.chick, t)[0], 0.5, sc.chick.from[1]];
         if (sc.jolt && t > sc.jolt[0] && t < sc.jolt[1]) { o2.hop = Math.abs(Math.sin((t - sc.jolt[0]) * 8)) * 0.5; o2.flap = Math.abs(Math.sin(clock * 20)); o2.honk = true; }
