@@ -59,6 +59,7 @@ body { overflow: hidden; background: #171c33; font-family: Arial, Roboto, sans-s
 .g-card { position: absolute; left: 10px; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom)); max-width: 420px; margin: 0 auto; background: #fffdf6; border-radius: 22px;
   padding: 10px 14px 14px; box-shadow: 0 10px 30px rgba(0, 0, 0, .4); text-align: center; }
 .g-card.back { transition: transform .22s ease; }
+.g-card.flung { pointer-events: none; z-index: 2; transition: transform .35s ease-out, opacity .35s ease; }
 .g-card.ok { background: #1f7a4d; color: #fff; }
 .g-card.miss { background: #b73428; color: #fff; }
 .g-law { display: inline-block; margin-top: 4px; padding: 6px 12px; color: #fff; font-size: .95rem; font-weight: 700; text-decoration: underline; }

@@ -595,9 +595,9 @@
       /* the service court the serve is meant for */
       if (sc.court) R.draw('plane', G.M(-1.5, 0.007, -3.96, 2.96, 1, 3.9), G.colors.yellow, { flat: 1, alpha: 0.3 });
       if (sc.coach) {
-        var yell = t > sc.say[0] && !calm ? Math.abs(Math.sin(clock * 9)) : 0, coachAt = { x: sc.coach.x, z: sc.coach.z, t: clock, id: 5, shades: true, honk: t > sc.say[0], flap: yell, hop: yell * 0.25 };
+        var yell = t > sc.say[0] && !calm ? Math.abs(Math.sin(clock * 9)) : 0, coachAt = { x: sc.coach.x, z: sc.coach.z, t: clock, id: 5, away: true, lady: true, whistle: true, shades: true, honk: t > sc.say[0], flap: yell, hop: yell * 0.25 };
         G.goose(R, tex, coachAt);
-        marks.push({ who: -1, name: tr('HLV'), at: [coachAt.x, 1.92 + coachAt.hop, coachAt.z], blame: false });
+        marks.push({ who: -1, name: tr('HLV') + ' Vy', at: [coachAt.x, 1.92 + coachAt.hop, coachAt.z], blame: false });
       }
       if (sc.chick && t > sc.chick.t[0]) {
         var ck = chickAt(sc.chick, t);
@@ -851,7 +851,7 @@
 
   /* ---- input: swipe anywhere, buttons or arrow keys ---- */
   /* a swipe may start on a call button; once the finger has travelled, that button is not tapped as well */
-  var x0 = 0, y0 = 0, dx = 0, dy = 0, swiping = false, dragged = false, SLOP = 12;
+  var x0 = 0, y0 = 0, path = [], dx = 0, dy = 0, finger = 0, swiping = false, dragged = false, SLOP = 12;
   function swiped() {
     var across = Math.abs(dx) >= Math.abs(dy);
     if (S.q.type === 'side') return across && dx ? (dx > 0 ? 'right' : 'left') : null;
@@ -872,24 +872,62 @@
     dragged = false;
     var b = e.target.closest('button');
     if (S.mode !== 'ask' || (b && !b.hasAttribute('data-call'))) return;
-    swiping = true; x0 = e.clientX; y0 = e.clientY; dx = 0; dy = 0; card.classList.remove('back');
+    swiping = true; finger = e.pointerId; x0 = e.clientX; y0 = e.clientY; path = [[e.timeStamp, x0, y0]]; dx = 0; dy = 0; card.classList.remove('back');
   });
   document.addEventListener('pointermove', function (e) {
-    if (!swiping || S.mode !== 'ask') return;
+    if (!swiping || S.mode !== 'ask' || e.pointerId !== finger) return;
     dx = e.clientX - x0; dy = e.clientY - y0;
     if (Math.max(Math.abs(dx), Math.abs(dy)) > SLOP) dragged = true;
+    recent(e.timeStamp); path.push([e.timeStamp, e.clientX, e.clientY]);
     paint();
   });
-  function up(cancelled) {
-    if (!swiping) return;
+  /* keeps where the finger has been in the last tenth of a second, and the one point before that */
+  function recent(now) { while (path.length > 1 && now - path[1][0] >= 100) path.shift(); }
+  /* a thrown card drifts on the way it was going and fades; what is under it is already the answer */
+  function fling(card_) {
+    var across = Math.abs(dx) >= Math.abs(dy), way = (across ? dx : dy) > 0 ? 1 : -1;
+    var x = across ? dx + way * app.clientWidth * 0.25 : dx, y = across ? dy * 0.5 : dy * 0.5 + way * app.clientHeight * 0.12;
+    card_.className += ' flung';
+    app.appendChild(card_);
+    void card_.offsetWidth;                                /* starts from where the finger left it */
+    card_.style.transform = 'translate(' + x + 'px, ' + y + 'px) rotate(' + (across ? dx / 34 + way * 4 : dx / 34) + 'deg)';
+    card_.style.opacity = 0;
+    setTimeout(function () { card_.remove(); }, 450);
+  }
+  function copy() {                                        /* the card as it looks now, to be thrown */
+    var c = card.cloneNode(true);
+    c.removeAttribute('id'); c.setAttribute('aria-hidden', 'true');
+    Array.prototype.forEach.call(c.querySelectorAll('[id]'), function (n) { n.removeAttribute('id'); });
+    return c;
+  }
+  /* thrown: carried far enough, or flicked, which is short and quick */
+  function up(e, cancelled) {
+    if (!swiping || e.pointerId !== finger) return;
     swiping = false;
-    if (!cancelled && S.mode === 'ask' && Math.max(Math.abs(dx), Math.abs(dy)) > Math.min(100, card.offsetWidth * 0.22)) { var way = swiped(); if (way) { sfx.swoosh(); answer(way); } }
+    if (!cancelled && S.mode === 'ask') {
+      dx = e.clientX - x0; dy = e.clientY - y0;           /* where the finger left, which a busy phone may not have reported as a move */
+      var far = Math.max(Math.abs(dx), Math.abs(dy)), wide = Math.abs(dx) >= Math.abs(dy);
+      recent(e.timeStamp);
+      var went = wide ? e.clientX - path[0][1] : e.clientY - path[0][2];          /* in its last moments, and which way */
+      /* a flick counts only once a call can be made: while the moment is shown, nothing is any different */
+      var flick = clock - S.t0 >= S.wait && far > 30 && went * (wide ? dx : dy) > 0 && Math.abs(went) > 0.35 * Math.max(16, e.timeStamp - path[0][0]);
+      if (far > SLOP) dragged = true;
+      if (flick || far > Math.min(100, card.offsetWidth * 0.22)) {
+        var way = swiped();
+        if (way) {
+          paint();
+          var thrown = calm ? null : copy();
+          sfx.swoosh(); answer(way);
+          if (thrown && S.mode !== 'ask') fling(thrown);
+        }
+      }
+    }
     if (S.mode === 'ask') { card.classList.add('back'); dx = 0; dy = 0; paint(); }
   }
   /* a browser lets sound start only on what it counts as a press: the button going down for a mouse, the finger lifting on a phone */
-  document.addEventListener('pointerup', function () { A.wake(); up(false); });
+  document.addEventListener('pointerup', function (e) { A.wake(); up(e, false); });
   document.addEventListener('touchend', function () { A.wake(); });
-  document.addEventListener('pointercancel', function () { up(true); });
+  document.addEventListener('pointercancel', function (e) { up(e, true); });
   app.addEventListener('click', function (e) {
     /* the answer takes the place of the answer buttons, so a tap meant for one can land just after the time is up:
        for a moment it neither opens the Law nor passes the answer by (the keyboard is not held back) */

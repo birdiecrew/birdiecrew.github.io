@@ -171,11 +171,13 @@
   };
 
   /* an endless deck. Every ten cards hold one line call, four faults, two replays, two fair shots and one serve question.
+     Their order is left to chance, so that the last answer says nothing about the next: a sort may come up to three times
+     running. Only a line call and the serve question never come twice in a row.
      `seen` lists the acted moments already shown, the longest ago first. The page keeps it between matches: a moment never
-     seen comes first, and once all of a sort have been seen, one of those seen longest ago. The serve question asks about a
-     score of its own, not the match score. */
+     seen comes first, and once all of a sort have been seen, one of the older half. The serve question asks about a score
+     of its own, not the match score. */
   P.game = function (rnd, seen) {
-    var bags = {}, queue = ['line'], last = '';
+    var bags = {}, queue = [], past = ['', '', ''];          /* the sorts of the last three cards */
     seen = seen || [];
     function draw(name, source) {
       if (!bags[name] || !bags[name].length) bags[name] = shuffle(source.slice(), rnd);
@@ -185,7 +187,11 @@
       var ten = ['line', 'fault', 'fault', 'fault', 'fault', 'let', 'let', 'ok', 'ok', 'side'];
       for (var tries = 0; tries < 500; tries++) {
         shuffle(ten, rnd);
-        var prev = last, fine = ten.every(function (t) { var ok = t !== prev; prev = t; return ok; });
+        var back = past.slice(), fine = ten.every(function (t) {
+          var ok = t === 'line' || t === 'side' ? back[2] !== t : !(back[0] === t && back[1] === t && back[2] === t);
+          back.shift(); back.push(t);
+          return ok;
+        });
         if (fine) break;
       }
       queue = ten.slice();
@@ -193,7 +199,7 @@
     function acted(call) {
       var all = P.SCENES.filter(function (x) { return x.call === call; });
       var pool = all.filter(function (x) { return seen.indexOf(x.id) < 0; });
-      if (!pool.length) pool = all.slice().sort(function (a, b) { return seen.indexOf(a.id) - seen.indexOf(b.id); }).slice(0, Math.ceil(all.length / 4));
+      if (!pool.length) pool = all.slice().sort(function (a, b) { return seen.indexOf(a.id) - seen.indexOf(b.id); }).slice(0, Math.ceil(all.length / 2));
       var u = pool[Math.floor(rnd() * pool.length)], at = seen.indexOf(u.id);
       if (at >= 0) seen.splice(at, 1);
       seen.push(u.id);
@@ -204,7 +210,7 @@
         if (!queue.length) refill();
         var type = queue.shift();
         if (only) type = only;
-        last = type;
+        past.shift(); past.push(type);
         if (type === 'side') return P.sideCard(Math.floor(rnd() * 21));                 /* any score a server can have */
         if (type === 'line') {
           var kind = draw('kinds', P.DEALT), c = P.card(kind, rnd);
