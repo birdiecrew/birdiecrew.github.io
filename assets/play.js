@@ -339,8 +339,10 @@
       function () { if (view === at) el.innerHTML = '<p>' + tr('📡 Chưa mở được bảng') + '</p><button type="button" class="g-link" data-act="board">' + tr('Thử lại ↻') + '</button>'; });
   }
   /* joining is asked once: nothing is sent before the player taps to join */
+  var left = null;                                       /* the card the name box was opened from */
   function nickname() {
     view++;
+    left = redraw;
     offer = me_.name || B.nick(Math.random);
     redraw = nickCard;
     nickCard();
@@ -352,7 +354,8 @@
       (typing ? '<input class="g-nick" id="nick" type="text" maxlength="20" autocomplete="off" enterkeyhint="done" aria-label="' + tr('Tên của bạn') + '" value="' + esc(offer) + '">'
         : '<div class="g-nick" id="nick">' + esc(offer) + '</div>') + '<p>' + tr('Cả lớp sẽ thấy tên và điểm') + '</p>' +
       '<div class="g-choices"><button type="button" class="g-btn go gold" data-act="reroll">' + tr('🎲 Tên khác') + '</button>' +
-      '<button type="button" class="g-btn go" data-act="join">' + tr('Lên bảng ➜') + '</button></div>';
+      '<button type="button" class="g-btn go" data-act="join">' + tr('Lên bảng ➜') + '</button></div>' +
+      '<button type="button" class="g-link" data-act="unname">' + tr('← Về') + '</button>';
     /* an older script takes only the offered names, so the box appears only if it says it takes more */
     if (!typing) B.call(week.seed, me_.id || '').then(function (d) { if (d.typed && view === at) { typing = true; nickCard(); } }, function () {});
   }
@@ -912,6 +915,7 @@
     else if (act === 'start') start(); else if (act === 'brag') share(P.brag(S.brag, tr)); else if (act === 'next') next();
     else if (act === 'board') { if (S.mode === 'intro') week = P.week(new Date()); board(); }
     else if (act === 'home') intro(); else if (act === 'nick') nickname(); else if (act === 'join') join();
+    else if (act === 'unname') { redraw = left; left(); }   /* nothing typed or rolled is kept */
     else if (act === 'reroll') { offer = B.nick(Math.random); $('nick')[typing ? 'value' : 'textContent'] = offer; }
   });
   app.addEventListener('input', function (e) { if (e.target.id === 'nick') offer = e.target.value; });
