@@ -80,8 +80,9 @@
     var p = R.project(at);
     el.style.left = p[0] + 'px'; el.style.top = p[1] + 'px';
   }
-  /* each goose's name, over its head; faint while the shuttle passes behind, gone while that goose is talking */
-  function names(marks, shuttle, words) {
+  /* each goose's name, over its head, for the first moments of a card; after that only the one at fault is named (and the
+     coach, which is a job and not a name). Faint while the shuttle passes behind, gone while that goose is talking */
+  function names(marks, shuttle, words, early) {
     var placed = [], hot = shuttle && R.project(shuttle);
     for (var i = 0; i < tags.length; i++) {
       var el = tags[i], m = marks[i];
@@ -90,7 +91,8 @@
       if (el.hidden) continue;
       var p = R.project(m.at);
       placed.forEach(function (o) { if (Math.abs(p[0] - o[0]) < 80 && Math.abs(p[1] - o[1]) < 20) p[1] = o[1] - 20; });
-      placed.push(p);
+      var quiet = !early && !m.blame && m.who >= 0;
+      if (S.mode !== 'reveal' || !quiet) placed.push(p);                     /* a faded name takes no room from the red one */
       el.hidden = p[0] > card.offsetLeft && p[1] > card.offsetTop;            /* never on top of the buttons */
       el.textContent = m.name || S.cast[m.who].n;
       var half = el.offsetWidth / 2, tall = el.offsetHeight;                    /* clear of the buttons down the left */
@@ -99,6 +101,7 @@
       /* anything being said right there goes above the red name, its own words or its partner's */
       if (m.blame && words && Math.abs(parseFloat(speech.style.left) - p[0]) < 70 && Math.abs(parseFloat(speech.style.top) - p[1]) < 30) speech.style.top = (p[1] - 30) + 'px';
       el.classList.toggle('blame', m.blame);
+      el.classList.toggle('gone', quiet);
       el.classList.toggle('faint', !m.blame && !!hot && Math.abs(hot[0] - p[0]) < 48 && Math.abs(hot[1] - p[1] + 9) < 24);
     }
   }
@@ -786,7 +789,7 @@
     var words = talking ? { text: bubble.text, at: said || [call ? S.stage.far[0][0] : g.x, level() >= 3 ? 2.2 : 2.05, call ? S.stage.far[0][1] : g.z] } : posing ? null : sceneSay;
     if (words) speech.textContent = tr(words.text);
     name(speech, words ? words.at : null);
-    names(marks, shuttleAt, words);
+    names(marks, shuttleAt, words, mode === 'ask' && clock - S.t0 < 2);
     dark.style.opacity = lights;
     /* whoever caused it stands in a red ring */
     marks.forEach(function (m) {
