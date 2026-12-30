@@ -4,6 +4,14 @@ const P = require('../assets/play-core.js');
 let p = 0, f = 0;
 const test = (n, fn) => { try { fn(); p++; console.log('  ok  ' + n); } catch (e) { f++; process.exitCode = 1; console.log('FAIL  ' + n + '\n      ' + e.message); } };
 
+/* the later of two animations with one name silently takes over the earlier: a new one once set the sound bubble shaking */
+test('no two animations share a name', () => {
+  for (const file of ['play.css', 'base.css']) {
+    const names = fs.readFileSync(path.join(__dirname, '..', 'assets', file), 'utf8').match(/@keyframes\s+[\w-]+/g) || [];
+    assert.deepStrictEqual(names.filter((n, i) => names.indexOf(n) !== i), [], file);
+  }
+});
+
 /* positions checked by hand against the laws of badminton, not produced by the generator */
 const at = (serve, doubles, box, x, y) => P.isIn({ serve, doubles, box, x, y });
 test('rally: alley counts in doubles only; lines are in', () => {
@@ -39,21 +47,33 @@ test('a shuttle is either on the middle of a line or clearly to one side of it',
 });
 const V = require('../assets/play-scenes.js');
 const deal = (seed, n, only) => { const g = P.game(P.random(seed)); return Array.from({ length: n }, () => g.next(only)); };
-test('every ten cards: one line call, four faults, two replays, two fair shots and a serve; never the same sort twice running', () => {
+test('every ten cards: one line call, four faults, two replays, two fair shots and a serve', () => {
   for (let s = 0; s < 100; s++) {
-    const cards = deal(s, 81), first = cards.shift();
-    assert.strictEqual(first.type, 'line', 'the first card is a line call');
+    const cards = deal(s, 80);
     const sort = (c) => c.type === 'scene' ? c.call : c.type;
     for (let i = 0; i < 80; i += 10) assert.strictEqual(cards.slice(i, i + 10).map(sort).sort().join(), 'fault,fault,fault,fault,let,let,line,ok,ok,side');
-    cards.reduce((prev, c) => { assert.notStrictEqual(sort(c), prev); return sort(c); }, sort(first));
     for (const c of cards) assert(c.type === 'side' || (P.CALLS.includes(c.call) && c.why), JSON.stringify(c));
     for (const c of cards) if (c.type === 'line') assert.strictEqual(c.call, c.court.in ? 'ok' : 'out');
     for (const c of cards) if (c.type === 'line') assert(!/Clear$/.test(c.court.kind), 'no shuttle in the middle of the court is asked about');
   }
 });
+test('the order cannot be guessed: a fault may follow a fault, nothing comes four times running, in/out and serve never twice', () => {
+  const firsts = new Set(); let again = 0, faults = 0;
+  for (let s = 0; s < 500; s++) {
+    const sorts = deal(s, 80).map((c) => c.type === 'scene' ? c.call : c.type);
+    firsts.add(sorts[0]);
+    sorts.forEach((x, i) => {
+      if (x === 'line' || x === 'side') assert.notStrictEqual(sorts[i - 1], x, 'seed ' + s + ': ' + x + ' twice');
+      assert(!(sorts[i - 1] === x && sorts[i - 2] === x && sorts[i - 3] === x), 'seed ' + s + ': four ' + x);
+      if (sorts[i - 1] === 'fault') { faults++; if (x === 'fault') again++; }
+    });
+  }
+  assert.strictEqual(firsts.size, 5, 'a match can open with any sort');
+  assert(again / faults > 0.25, 'after a fault another one comes often: ' + (again / faults).toFixed(2));
+});
 test('the serve question asks about any score a server can have, even or odd', () => {
   const scores = [];
-  for (let s = 0; s < 200; s++) for (const c of deal(s, 11)) if (c.type === 'side') { scores.push(c.score); assert.strictEqual(c.call, c.score % 2 ? 'left' : 'right'); }
+  for (let s = 0; s < 200; s++) for (const c of deal(s, 10)) if (c.type === 'side') { scores.push(c.score); assert.strictEqual(c.call, c.score % 2 ? 'left' : 'right'); }
   assert.strictEqual(new Set(scores).size, 21);
   assert(Math.min(...scores) === 0 && Math.max(...scores) === 20);
 });
@@ -65,7 +85,7 @@ test('the same seed repeats a match; no moment repeats until all of its sort are
   }
   assert.deepStrictEqual(deal(1, 3, 'ceiling').map((c) => c.scene), ['ceiling', 'ceiling', 'ceiling']);
 });
-test('a new match starts with moments the phone has not shown, and afterwards with those shown longest ago', () => {
+test('a new match starts with moments the phone has not shown, and afterwards with ones from the older half', () => {
   const match = (seed, seen) => { const g = P.game(P.random(seed), seen); return Array.from({ length: 26 }, () => g.next()).filter((c) => c.type === 'scene'); };
   for (let s = 0; s < 100; s++) {
     const seen = [], first = match(s, seen).map((c) => c.scene);
@@ -78,10 +98,10 @@ test('a new match starts with moments the phone has not shown, and afterwards wi
     }
     assert.strictEqual(new Set(seen).size, seen.length, 'each is listed once');
   }
-  /* all seen: the next is one of those seen longest ago, and an id that no longer exists does no harm */
+  /* all seen: the next is one of the older half, and an id that no longer exists does no harm */
   const lets = P.SCENES.filter((u) => u.call === 'let').map((u) => u.id), seen = ['gone'].concat(lets);
   const next = P.game(P.random(1), seen).next('let').scene;
-  assert(lets.slice(0, Math.ceil(lets.length / 4)).includes(next) && seen[seen.length - 1] === next, next);
+  assert(lets.slice(0, Math.ceil(lets.length / 2)).includes(next) && seen[seen.length - 1] === next, next);
 });
 test('every acted moment names its law, explains itself in one short line, and has an animation to match', () => {
   assert.deepStrictEqual(P.SCENES.map((u) => u.id).sort(), Object.keys(V.SCENES).sort());
