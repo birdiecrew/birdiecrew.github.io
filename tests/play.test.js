@@ -278,6 +278,15 @@ test('no goose is in the net: it stands clear, a body that is faulted for touchi
     const meant = ['netTouch', 'postTouch', 'netAfter'];                  /* the racket is the thing that touches */
     for (const id of ['netTouch', 'postTouch', 'netAfter', 'followThrough', 'gesture', 'netBlock', 'netGuard', 'reachOver', 'underFree', 'underReach', 'netBody']) {
       const sc = V.SCENES[id];
+      /* the goose across the net stays well clear of it, racket and all, moving as the game moves it after the serve */
+      for (let T = 0; T <= V.LEAD + (sc.loop || V.LOOP); T += 0.1) {
+        const foe = V.foeAt(sc, T, V.LEAD), t = T - V.LEAD, jolt = sc.jolt && t > sc.jolt[0] && t < sc.jolt[1];
+        found = []; part = 0;
+        G.goose(R, tex, { x: foe.x, z: foe.z, head: foe.r, hand: foe.h, away: true, rival: true, t: 100 + T, hop: jolt ? Math.abs(Math.sin((t - sc.jolt[0]) * 8)) * 0.5 : 0, flap: jolt ? 1 : 0, honk: jolt });
+        const near = found.find((v) => v[1] >= 0.7 && v[1] <= 1.6 && Math.abs(v[0]) < 3.1 && v[2] < 0.2);
+        found = null; R.render({ p: [0, 5, -10], t: [0, 0, 0] }, 0, [0, 0, 0]);
+        assert(!near, id + ' at ' + T.toFixed(1) + ' s: the far goose is at the net' + (near ? ' (' + near.slice(0, 3).map((n) => n.toFixed(2)) + ')' : ''));
+      }
       for (let t = 0; t <= (sc.loop || V.LOOP); t += 0.1) {
         const now = V.sceneAt(sc, t), z = sc.walk ? V.walkAt(sc, t) : sc.z;
         const hop = sc.jump ? sc.jump * ease((t - 0.8) / 0.45) * (1 - ease((t - 2) / 0.4)) : 0;
