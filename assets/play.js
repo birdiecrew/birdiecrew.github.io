@@ -23,6 +23,8 @@
   A.setup(muted, noMusic);
   var forced = P.ELEMENTS.indexOf(params.get('fx')) >= 0 ? params.get('fx') : null;   /* ?fx=fire: always that one, switched on */
   var fxOff = !forced && read('bc_play_fx') !== '1';                                    /* effects are off until asked for */
+  /* a quiet word beside ✨, for someone who has never touched it: on a few visits, then never again */
+  var tips = Number(read('bc_play_fxtip')) || 0, tipping = !forced && read('bc_play_fx') === null && tips < 3, told = false;
   L.set(read('bc_play_lang'));                            /* Vietnamese unless English was chosen */
   /* the leaderboard's week: its number, and this phone's best and number of matches in it */
   var week = P.week(new Date()), kept = null;        /* kept: for a phone that will not let the page store anything */
@@ -61,12 +63,12 @@
     '<div class="g-name" hidden></div><div class="g-name" hidden></div><div class="g-name" hidden></div><div class="g-name" hidden></div>' +
     '<div class="g-say" id="say" hidden></div><div class="g-flash" id="flash" aria-hidden="true"></div><div class="g-float" id="float" aria-hidden="true"></div>' +
     '<div class="g-card" id="card"></div><button class="g-mute g-view" id="camera" type="button" hidden>🎥</button><button class="g-mute" id="mute" type="button"></button><button class="g-mute g-tune" id="tune" type="button">🎵</button>' +
-    '<div class="g-hint" id="hint" hidden></div><button class="g-mute g-fx" id="fx" type="button">✨</button>' +
+    '<div class="g-hint" id="hint" hidden></div><button class="g-mute g-fx" id="fx" type="button">✨</button><button class="g-tip" id="fxtip" type="button" hidden></button>' +
     '<div class="g-lang" role="group" aria-label="Language"><button type="button" data-lang="en" lang="en">EN</button><button type="button" data-lang="vi" lang="vi">VN</button></div>';
   var $ = function (id) { return document.getElementById(id); };
   var card = $('card'), top_ = $('top'), toast = $('toast'), tag = $('tag'), mute = $('mute'), loupe = $('loupe');
   var tags = app.querySelectorAll('.g-name');
-  var speech = $('say'), flash = $('flash'), float_ = $('float'), tuneBtn = $('tune'), dark = $('dark'), camBtn = $('camera'), hint = $('hint'), fxBtn = $('fx');
+  var speech = $('say'), flash = $('flash'), float_ = $('float'), tuneBtn = $('tune'), dark = $('dark'), camBtn = $('camera'), hint = $('hint'), fxBtn = $('fx'), tip = $('fxtip');
   /* the camera button goes round these; the first is the game's own choice for each moment */
   var VIEWS = [{ name: 'Góc tự động' }, { name: 'Nhìn từ trên', p: [0, 15, 3.5], t: [0, 0, 0.2] }, { name: 'Nhìn từ bên sân', p: [8, 4.8, 4.5], t: [0, 0.4, -0.3] }], viewing = 0;
   /* start a CSS animation again from the beginning */
@@ -111,6 +113,7 @@
     document.title = tr('VM Badminton | Cầu Khó Đỡ');
     mute.setAttribute('aria-label', tr('Âm thanh')); camBtn.setAttribute('aria-label', tr('Đổi góc nhìn')); tuneBtn.setAttribute('aria-label', tr('Nhạc')); tag.textContent = tr('1,15 m');
     fxBtn.setAttribute('aria-label', tr('Hiệu ứng')); hint.textContent = tr('👆 Chạm để bật tiếng');
+    tip.textContent = tr('🔥❄️⚡ Bật hiệu ứng?');
     loupe.firstChild.setAttribute('aria-label', tr('Xem lại'));
     Array.prototype.forEach.call(app.querySelectorAll('[data-lang]'), function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-lang') === L.now)); });
   }
@@ -497,6 +500,9 @@
     }
     app.classList.toggle('fever', hot && !fxOff);
     hint.hidden = !(mode === 'intro' && A.blocked());
+    /* between matches only, never over a question, and not where the card has covered the button */
+    tip.hidden = !(tipping && fxOff && !calm && (mode === 'intro' || mode === 'over') && card.offsetTop > fxBtn.offsetTop + fxBtn.offsetHeight);
+    if (!tip.hidden && !told) { told = true; write('bc_play_fxtip', String(tips + 1)); }
     var dress = function (o) {
       var l = mode === 'ask' || mode === 'reveal' ? level() : 1;
       if (!o.rival) { o.shades = l === 2 || l === 4; o.crown = l >= 3 && !o.lady; o.cape = l >= 4; }
@@ -892,7 +898,7 @@
     /* the press that lets the sound out must not switch it off again */
     if (held && e.detail && !muted && (b === mute || b === tuneBtn && !noMusic)) return;
     if (b === mute) { muted = !muted; write('bc_play_mute', muted ? '1' : '0'); A.mute(muted); muteIcon(); return; }
-    if (b === fxBtn) { fxOff = !fxOff; write('bc_play_fx', fxOff ? '0' : '1'); fxIcon(); return; }
+    if (b === fxBtn || b === tip) { fxOff = !fxOff; tipping = false; write('bc_play_fx', fxOff ? '0' : '1'); fxIcon(); return; }
     if (b === camBtn) { viewing = (viewing + 1) % VIEWS.length; say(tr(VIEWS[viewing].name), 'mad'); return; }
     if (b === tuneBtn) {
       /* with all sound off, the note button brings both back */
